@@ -381,8 +381,8 @@ describe('page machine', () => {
   });
 
   it('regression 2026-10-16: a barge carries the words heard before it', () => {
-    expect(bargeText('what HR modules does WSOS have compared to', 'the HR module of Frappe')).toBe(
-      'what HR modules does WSOS have compared to the HR module of Frappe',
+    expect(bargeText('what HR modules does the ERP have compared to', 'the HR module of Frappe')).toBe(
+      'what HR modules does the ERP have compared to the HR module of Frappe',
     );
     expect(bargeText('', 'stop and check')).toBe('stop and check');
   });

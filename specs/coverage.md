@@ -76,7 +76,7 @@ Against the coverage register in the mkb-agentops repo, skill `cover-the-whole-l
 - [x] R03 n/a: no scheduled job
 - [x] R04 n/a: no Coolify service
 - [x] R05 n/a: not deployed
-- [x] R06 n/a: not a WeAssist server or site
+- [x] R06 n/a: not a driftwood-two server or site
 - [x] R07 n/a: no daily check
 - [x] R08 n/a: not a server
 - [x] R09 n/a: not a server
