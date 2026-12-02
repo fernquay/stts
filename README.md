@@ -14,7 +14,7 @@ No `npm install` or build happens on install: the bundled `dist/` (self-containe
 
 Gateway (MCPJungle, every agent): register a stdio server with command `node <repo>/dist/mcp.js` (no build needed, `dist/` is committed) and env `STTS_WHO=agent`, so a helper agent cannot close the session's window. Our own machines register it from mkb-agentops (spec 010).
 
-For development: `npm ci`, then `npm run check` and `npm run build`. `npm run e2e` builds, starts the daemon on `STTS_TEST_PORT` (default 15990) with its own data dir under `test-results/`, and drives the page in headless Chromium with a fake speech recogniser, a fake browser voice, fake media and `page.clock`. Locally it uses the shared Playwright headless shell from `mkb-agentops/versions.json`.
+For development: `npm ci`, then `npm run check` and `npm run build`. `npm run e2e` builds once, starts the daemon on `STTS_TEST_PORT` (default 15990) with its own data dir under `test-results/`, and drives the page in headless Chromium with a fake speech recogniser, a fake browser voice, fake media and `page.clock`. Locally it uses the shared Playwright headless shell from `mkb-agentops/versions.json`.
 
 Checks: a local Trunk push gate (`npm run gate`, spec 011), no GitHub Actions. Run `trunk git-hooks sync` once per clone.
 

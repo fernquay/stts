@@ -1,4 +1,4 @@
-// e2e: the built daemon on STTS_TEST_PORT with its own data and profile dir, driven by a
+// e2e: the already built daemon (npm run e2e builds first; gate and test build before) on STTS_TEST_PORT with its own data and profile dir, driven by a
 // headless Chromium with fake media. Locally the shared headless shell (rule 77) is used.
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
@@ -20,7 +20,7 @@ export default defineConfig({
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   webServer: {
-    command: 'npm run build && node dist/daemon.js',
+    command: 'node dist/daemon.js',
     url: `http://127.0.0.1:${testPort}/api/ping`,
     reuseExistingServer: false,
     timeout: 120_000,
