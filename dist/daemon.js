@@ -1369,7 +1369,8 @@ const createStreamBody = (stream, useNativeReadableToWeb = useReadableToWeb) => 
 const getMimeType = (filename, mimes = baseMimes) => {
 	const match = filename.match(/\.([a-zA-Z0-9]+?)$/);
 	if (!match) return;
-	return mimes[match[1].toLowerCase()];
+	const mimeType = mimes[match[1].toLowerCase()];
+	return typeof mimeType === "string" ? mimeType : void 0;
 };
 const baseMimes = {
 	aac: "audio/aac",
@@ -6860,8 +6861,7 @@ const DEFAULT_FLAGS = [
 		"InterestFeedContentSuggestions",
 		"CertificateTransparencyComponentUpdater",
 		"AutofillServerCommunication",
-		"PrivacySandboxSettings4",
-		"RenderDocument"
+		"PrivacySandboxSettings4"
 	].join(","),
 	"--disable-extensions",
 	"--disable-component-extensions-with-background-pages",
@@ -6900,6 +6900,7 @@ const _SUPPORTED_PLATFORMS = /* @__PURE__ */ new Set([
 	"win32",
 	"wsl"
 ]);
+const STDERR_LOG_TAIL_BYTES = 1048576;
 /** Returns Chrome installation path that chrome-launcher will launch by default. */
 function getChromePath() {
 	const installation = Launcher.getFirstInstallation();
@@ -7054,6 +7055,30 @@ var Launcher = class Launcher {
 			client.unref();
 		}
 	}
+	readChromeStderr() {
+		const filePath = `${this.userDataDir}/chrome-err.log`;
+		const size = fs.statSync(filePath).size;
+		const length = Math.min(size, STDERR_LOG_TAIL_BYTES);
+		if (length <= 0) return "";
+		const fd = fs.openSync(filePath, "r");
+		try {
+			const buffer = Buffer.alloc(length);
+			const bytesRead = fs.readSync(fd, buffer, 0, length, size - length);
+			return buffer.toString("utf8", 0, bytesRead);
+		} finally {
+			fs.closeSync(fd);
+		}
+	}
+	debuggingPortFromStderr(stderr) {
+		const pattern = /DevTools listening on ws:\/\/.*?:(\d+)\//g;
+		let port;
+		let match = pattern.exec(stderr);
+		while (match) {
+			port = parseInt(match[1], 10);
+			match = pattern.exec(stderr);
+		}
+		return port;
+	}
 	isDebuggerReady() {
 		return new Promise((resolve, reject) => {
 			const client = net.createConnection(this.port, "127.0.0.1");
@@ -7079,9 +7104,10 @@ var Launcher = class Launcher {
 				Log.log("ChromeLauncher", waitStatus);
 				const checkReady = () => {
 					if (launcher.port === 0) try {
-						const match = fs.readFileSync(`${this.userDataDir}/chrome-err.log`, { encoding: "utf-8" }).match(/DevTools listening on ws:\/\/.*?:(\d+)\//);
-						if (match) {
-							launcher.port = parseInt(match[1], 10);
+						const stderr = launcher.readChromeStderr();
+						const port = launcher.debuggingPortFromStderr(stderr);
+						if (port !== void 0) {
+							launcher.port = port;
 							Log.verbose("ChromeLauncher", `Discovered Chrome listening on port ${launcher.port}.`);
 						}
 					} catch (_) {}
@@ -7096,7 +7122,7 @@ var Launcher = class Launcher {
 						Log.error("ChromeLauncher", err.message);
 						let stderr = "";
 						try {
-							stderr = fs.readFileSync(`${this.userDataDir}/chrome-err.log`, { encoding: "utf-8" });
+							stderr = launcher.readChromeStderr();
 						} catch (readErr) {
 							stderr = `Failed to read log: ${readErr.message}`;
 						}
@@ -7680,7 +7706,7 @@ const handleParsingAllValues = (form, key, value) => {
 * @param {{ count: number }} state - The state object tracking nesting depth.
 */
 const handleParsingNestedValues = (form, key, value, state) => {
-	if (/(?:^|\.)__proto__\./.test(key)) return;
+	if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key)) return;
 	let nestedForm = form;
 	const keys = key.split(".", 34);
 	if (keys.length > 33) throwNestingLimitExceeded();
@@ -7741,11 +7767,11 @@ const getPattern = (label, next) => {
 			if (match[2]) patternCache[cacheKey] = next && next[0] !== ":" && next[0] !== "*" ? [
 				cacheKey,
 				match[1],
-				new RegExp(`^${match[2]}(?=/${next})`)
+				new RegExp(`^(?:${match[2]})(?=/${next})`)
 			] : [
 				label,
 				match[1],
-				new RegExp(`^${match[2]}$`)
+				new RegExp(`^(?:${match[2]})$`)
 			];
 			else patternCache[cacheKey] = [
 				label,
@@ -7773,7 +7799,7 @@ const tryDecode = (str, decoder) => {
 const decodeURIWithPreservedPercent = (value) => decodeURI(value.includes("%25") ? value.replace(/%25/g, "%2525") : value);
 const getPath = (request) => {
 	const url = request.url;
-	const start = url.indexOf("/", url.indexOf(":") + 4);
+	const start = url.charCodeAt(0) === 47 ? 0 : url.indexOf("/", url.indexOf(":") + 4);
 	let i = start;
 	for (; i < url.length; i++) {
 		const charCode = url.charCodeAt(i);
@@ -8735,7 +8761,15 @@ const createMountedRequest = (c, pathPrefix, routePath) => {
 	if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
 	const url = new URL(rawUrl);
 	url.pathname = path.replace(/[\\\t\n\r]/g, encodeURIComponent);
-	if (path.includes("%")) {}
+	if (path.includes("%")) {
+		let decoded;
+		try {
+			decoded = decodeURI(path);
+		} catch {}
+		if (decoded === void 0) {
+			if (tryDecode(url.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path) throw new HTTPException(400, { message: "Invalid mounted path" });
+		}
+	}
 	return new Request(url, c.req.raw);
 };
 // node_modules/hono/dist/hono-base.js
@@ -9419,11 +9453,13 @@ var Node = class Node {
 			curNode = child;
 			if (isParam) possibleKeys.add(pattern[1]);
 		}
-		curNode.#methods.push({ [method]: {
+		const methodMap = createNullObject();
+		methodMap[method] = {
 			handler,
 			possibleKeys: [...possibleKeys],
 			score: ++order
-		} });
+		};
+		curNode.#methods.push(methodMap);
 	}
 	#pushHandlerSets(handlerSets, node, method, nodeParams, params) {
 		for (let i = 0, len = node.#methods.length; i < len; i++) {
@@ -9553,6 +9589,150 @@ var Hono = class extends Hono$1 {
 	}
 };
 var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	const webAutolink = /(?:\\|\][(:][ \t\r\n]*)?<(https?:\/\/[^\s<>/?#\x00-\x1f\x7f][^\s<>\x00-\x1f\x7f]*)>/;
+	const autolinkTokens = new RegExp([
+		/\\\\/,
+		webAutolink,
+		/(?:^|\n) {0,3}(?<fence>`{3,}(?![^\n]*`)|~{3,})[^\n]*[\s\S]*?(?:\n {0,3}(?=\k<fence>)(?:`+|~+)[ \t]*\r?(?=\n|$)|$)/,
+		/(?<ticks>`+)(?!`)(?:[^`\n]|\n(?![ \t]*\r?\n)|`+(?!`))*?\k<ticks>(?!`)|`+/,
+		/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)/,
+		/<(?:\/?[a-z][a-z0-9-]*(?=[\s/>])|![a-z])(?:[^"'>]|"[^"]*(?:"|$)|'[^']*(?:'|$))*>?/,
+		/[ \t]<=?(?=\s)|<[^>]*(?:>|$)/
+	].map((pattern) => pattern.source).join("|"), "gi");
+	const horizontalRule = /^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/gm;
+	function escapeMarker(text) {
+		return text.replace(/\uE000/g, "");
+	}
+	function afterIndent(whitespace, column) {
+		for (const char of whitespace) column += char === "	" ? 4 - column % 4 : 1;
+		return column;
+	}
+	function maskIndentedCode(text) {
+		if (!/^(?: {4}| {0,3}\t)/m.test(text)) return text;
+		let paragraph = false;
+		const margins = [0];
+		return text.replace(/([ \t]*)([^\r\n]*)(\r\n|[\r\n]|$)/g, (line, indent, content, ending) => {
+			if (!content) {
+				paragraph = false;
+				return line;
+			}
+			const column = afterIndent(indent, 0);
+			while (column < margins[margins.length - 1]) margins.pop();
+			if (!paragraph && column >= margins[margins.length - 1] + 4) return "".repeat(indent.length + content.length) + ending;
+			paragraph = content.search(horizontalRule) < 0 && !/^(?:#{1,6}(?:\s|$)|`{3,}[^`]*$|~{3,}|(?:=+|-+)\s*$)/.test(content);
+			const marker = paragraph && /^([-+*]|\d{1,9}[.)])([ \t]+)/.exec(content);
+			if (marker) {
+				const markerEnd = column + marker[1].length;
+				const margin = afterIndent(marker[2], markerEnd);
+				margins.push(margin - markerEnd > 4 ? markerEnd + 1 : margin);
+			}
+			return line;
+		});
+	}
+	function autolinkContext(beforeRules, output) {
+		const masked = maskIndentedCode(beforeRules);
+		if (masked === beforeRules) return output;
+		if (beforeRules === output) return masked;
+		let start = 0;
+		let scan = "";
+		for (const rule of beforeRules.matchAll(horizontalRule)) {
+			scan += masked.slice(start, rule.index);
+			start = rule.index + rule[0].length;
+		}
+		return scan + masked.slice(start);
+	}
+	function codeLineLookup(text) {
+		const nextFlushLeft = /\n[^ \t\r\n]/g;
+		let blockStart = 0;
+		let mask = "";
+		let start = -1;
+		let end = -1;
+		let isCode = false;
+		return function(offset) {
+			if (offset >= start && offset < end) return isCode ? end : -1;
+			start = text.lastIndexOf("\n", offset - 1) + 1;
+			end = text.indexOf("\n", offset);
+			if (end < 0) end = text.length;
+			isCode = false;
+			if (/^(?: {4}| {0,3}\t)/.test(text.slice(start, start + 4))) {
+				if (start < blockStart || start >= blockStart + mask.length) {
+					blockStart = start;
+					while (blockStart > 0 && /[ \t\r\n]/.test(text[blockStart])) blockStart = blockStart < 2 ? 0 : text.lastIndexOf("\n", blockStart - 2) + 1;
+					nextFlushLeft.lastIndex = start;
+					const next = nextFlushLeft.exec(text);
+					mask = maskIndentedCode(text.slice(blockStart, next ? next.index : text.length));
+				}
+				isCode = mask[start - blockStart] === "";
+			}
+			return isCode ? end : -1;
+		};
+	}
+	const contextStart = /<|`{3}|~{3}|\][(:](?=[ \t\r\n]*<https?:\/\/)/gi;
+	const plainAngles = new RegExp(webAutolink.source + "|" + /<[^>]*(?:>|$)/.source, "gi");
+	const needsTokenContext = /[`\\]|~{3}|\][(:]|<(?!https?:\/\/)/i;
+	function protectAutolinks(text, beforeRules, urls) {
+		let copied = 0;
+		let result = "";
+		const hasMarker = text.includes("");
+		function literal(end) {
+			const part = text.slice(copied, end);
+			return hasMarker ? escapeMarker(part) : part;
+		}
+		function keep(at, url) {
+			result += literal(at) + "" + urls.length + "";
+			urls.push(url);
+			copied = at + url.length + 2;
+		}
+		if (!needsTokenContext.test(text)) {
+			const scan = autolinkContext(beforeRules, text);
+			plainAngles.lastIndex = 0;
+			let token;
+			while (token = plainAngles.exec(scan)) if (token[1]) keep(token.index, token[1]);
+			return result + literal();
+		}
+		const candidates = /<https?:\/\//gi;
+		const loneCR = /\r(?!\n)/.test(beforeRules);
+		let codeLine = loneCR ? null : codeLineLookup(beforeRules);
+		let lastCandidate = -1;
+		let candidate;
+		while (candidate = candidates.exec(beforeRules)) if (!codeLine || codeLine(candidate.index) < 0) lastCandidate = candidate.index;
+		if (lastCandidate < 0) return literal();
+		let scan = text;
+		if (text !== beforeRules || loneCR) {
+			scan = autolinkContext(beforeRules, text);
+			codeLine = null;
+		}
+		const blank = scan.includes("\r\n") ? "\n\r\n" : "\n\n";
+		let cursor = 0;
+		while (cursor <= lastCandidate) {
+			contextStart.lastIndex = cursor;
+			const event = contextStart.exec(scan);
+			if (!event || event.index > lastCandidate) break;
+			const boundary = scan.slice(cursor, event.index).lastIndexOf(blank);
+			if (boundary >= 0) cursor += boundary + blank.length - 1;
+			autolinkTokens.lastIndex = cursor;
+			do {
+				const token = autolinkTokens.exec(scan);
+				if (!token) return result + literal();
+				const [match, url, fence] = token;
+				if (codeLine && !fence) {
+					const end = codeLine(token.index);
+					if (end >= 0) {
+						cursor = end;
+						break;
+					}
+					if (/\n(?: {4}| {0,3}\t)/.test(match) && (/^<(?:\/?[a-z]|![a-z])/i.test(match) || codeLine(autolinkTokens.lastIndex - 1) >= 0)) {
+						scan = autolinkContext(beforeRules, text);
+						codeLine = null;
+						break;
+					}
+				}
+				if (url && match[0] === "<") keep(token.index, url);
+				cursor = autolinkTokens.lastIndex;
+			} while (cursor <= event.index);
+		}
+		return result + literal();
+	}
 	module.exports = function(md, options) {
 		options = options || {};
 		options.listUnicodeChar = options.hasOwnProperty("listUnicodeChar") ? options.listUnicodeChar : false;
@@ -9578,11 +9758,19 @@ var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin
 			let match;
 			while (match = output.match(importRegex)) output = output.substring(match[0].length);
 		}
-		output = output.replace(/^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/gm, "");
+		const beforeRules = output;
+		output = output.replace(horizontalRule, "");
 		try {
+			let urls;
+			if (/<https?:\/\//i.test(output)) {
+				urls = [];
+				output = protectAutolinks(output, beforeRules, urls);
+			}
 			if (options.stripListLeaders) {
-				if (options.listUnicodeChar) output = output.replace(/^([\s\t]*)([\*\-\+]|\d+\.)\s+/gm, options.listUnicodeChar + " $1");
-				else output = output.replace(/^([\s\t]*)([\*\-\+]|\d+\.)\s+/gm, "$1");
+				if (options.listUnicodeChar) {
+					const replacement = options.listUnicodeChar + " $1";
+					output = output.replace(/^([\s\t]*)([\*\-\+]|\d+\.)\s+/gm, urls ? escapeMarker(replacement) : replacement);
+				} else output = output.replace(/^([\s\t]*)([\*\-\+]|\d+\.)\s+/gm, "$1");
 			}
 			if (options.gfm) output = output.replace(/\n={2,}/g, "\n").replace(/~{3}.*\n/g, "").replace(/~~/g, "").replace(/```(?:.*)\n([\s\S]*?)```/g, (_, code) => code.trim());
 			if (options.abbr) output = output.replace(/\*\[.*\]:.*\n/, "");
@@ -9591,8 +9779,17 @@ var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin
 				const joinedHtmlTagsToSkip = options.htmlTagsToSkip.join("|");
 				htmlReplaceRegex = new RegExp(`<(?!\/?(${joinedHtmlTagsToSkip})(?=>|\\s[^>]*>))[^>]*>`, "g");
 			}
-			if (options.separateLinksAndTexts) output = output.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1" + options.separateLinksAndTexts + "$2");
-			output = output.replace(htmlReplaceRegex, "").replace(/^[=\-]{2,}\s*$/g, "").replace(/\[\^.+?\](\: .*?$)?/g, "").replace(/\s{0,2}\[.*?\]: .*?$/g, "").replace(/\!\[(.*?)\][\[\(].*?[\]\)]/g, options.useImgAltText ? "$1" : "").replace(/\[([\s\S]*?)\]\s*[\(\[](.*?)[\)\]]/g, options.replaceLinksWithURL ? "$2" : "$1").replace(/^(\n)?\s{0,3}>\s?/gm, "$1").replace(/^\s{1,2}\[(.*?)\]: (\S+)( ".*?")?\s*$/g, "").replace(/^(\n)?\s{0,}#{1,6}\s*( (.+))? +#+$|^(\n)?\s{0,}#{1,6}\s*( (.+))?$/gm, "$1$3$4$6").replace(/([\*]+)(\S)(.*?\S)??\1/g, "$2$3").replace(/(^|\W)([_]+)(\S)(.*?\S)??\2($|\W)/g, "$1$3$4$5").replace(/(`{3,})(.*?)\1/gm, "$2").replace(/`(.+?)`/g, "$1").replace(/~(.*?)~/g, "$1");
+			if (options.separateLinksAndTexts) {
+				const replacement = "$1" + options.separateLinksAndTexts + "$2";
+				output = output.replace(/\[([^\]]+)\]\(([^)]+)\)/g, urls ? escapeMarker(replacement) : replacement);
+			}
+			const spacedComparison = /[ \t]<=?(?=\s)/;
+			if (spacedComparison.test(output)) {
+				const htmlOrComparison = new RegExp(spacedComparison.source + "|" + htmlReplaceRegex.source, "g");
+				output = output.replace(htmlOrComparison, (match) => match[0] === "<" ? "" : match);
+			} else output = output.replace(htmlReplaceRegex, "");
+			output = output.replace(/^[=\-]{2,}\s*$/g, "").replace(/\[\^.+?\](\: .*?$)?/g, "").replace(/\s{0,2}\[.*?\]: .*?$/g, "").replace(/\!\[(.*?)\][\[\(].*?[\]\)]/g, options.useImgAltText ? "$1" : "").replace(/\[([\s\S]*?)\]\s*[\(\[](.*?)[\)\]]/g, options.replaceLinksWithURL ? "$2" : "$1").replace(/^(\n)?\s{0,3}>\s?/gm, "$1").replace(/^\s{1,2}\[(.*?)\]: (\S+)( ".*?")?\s*$/g, "").replace(/^(\n)?\s{0,}#{1,6}\s*( (.+))? +#+$|^(\n)?\s{0,}#{1,6}\s*( (.+))?$/gm, "$1$3$4$6").replace(/([\*]+)(\S)(.*?\S)??\1/g, "$2$3").replace(/(^|\W)([_]+)(\S)(.*?\S)??\2($|\W)/g, "$1$3$4$5").replace(/(`{3,})(.*?)\1/gm, "$2").replace(/`(.+?)`/g, "$1").replace(/~(.*?)~/g, "$1");
+			if (urls) output = output.replace(/\uE000(?:\uE000|(\d+)\uE001)/g, (_, index) => index === void 0 ? "" : urls[index]);
 		} catch (e) {
 			if (options.throwError) throw e;
 			console.error("remove-markdown encountered error: %s", e);
@@ -9617,7 +9814,7 @@ const devToolsAdapter = (service) => {
 	const devTools = getDevTools();
 	if (devTools) devTools.register(service);
 };
-// node_modules/xstate/dist/raise-97446fd4.esm.js
+// node_modules/xstate/dist/raise-effbee0c.esm.js
 var Mailbox = class {
 	constructor(_process) {
 		this._process = _process;
@@ -11370,7 +11567,7 @@ function macrostep(snapshot, event, actorScope, internalQueue) {
 		const isErr = isErrorActorEvent(currentEvent);
 		const transitions = selectTransitions(currentEvent, nextSnapshot);
 		if (isErr && !transitions.length) {
-			nextSnapshot = cloneMachineSnapshot(snapshot, {
+			nextSnapshot = cloneMachineSnapshot(stopChildren(nextSnapshot, currentEvent, actorScope), {
 				status: "error",
 				error: currentEvent.error
 			});
@@ -11582,7 +11779,7 @@ function raise(eventOrExpr, options) {
 	raise.execute = executeRaise;
 	return raise;
 }
-// node_modules/xstate/dist/assign-b4b1f28f.esm.js
+// node_modules/xstate/dist/assign-1f0d7720.esm.js
 function createSpawner(actorScope, { machine, context }, event, spawnedChildren) {
 	const spawn = (src, options) => {
 		if (typeof src === "string") {
@@ -11690,7 +11887,7 @@ function assign(assignment) {
 	assign.resolve = resolveAssign;
 	return assign;
 }
-// node_modules/xstate/dist/StateMachine-521e1f66.esm.js
+// node_modules/xstate/dist/StateMachine-ae06a22b.esm.js
 const cache = /* @__PURE__ */ new WeakMap();
 function memo$1(object, key, fn) {
 	let memoizedData = cache.get(object);
@@ -12176,7 +12373,7 @@ var StateMachine = class StateMachine {
 		return restoredSnapshot;
 	}
 };
-// node_modules/xstate/dist/log-ddf17a4a.esm.js
+// node_modules/xstate/dist/log-6a5e50a8.esm.js
 function resolveEmit(_, snapshot, args, actionParams, { event: eventOrExpr }) {
 	return [
 		snapshot,

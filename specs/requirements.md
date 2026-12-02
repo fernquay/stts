@@ -1073,7 +1073,7 @@ Tags: PARTIAL, beforePARTIAL
 ### spec:011.1
 `req~spec_011.1~1`
 
-> The push hook runs `npm run gate`: `trunk check --ci --all`, biome, tsc, spec lint, vitest, build, the Playwright smoke set (`npm run e2e:smoke`, the tests tagged `@smoke`), then `git diff --exit-code -- dist`
+> The push hook runs `npm run gate`: `trunk check --ci --all`, biome, tsc, spec lint, vitest on the affected tests only (`npm run test:affected`, `scripts/test-affected.mjs`: `vitest --changed origin/main`, the full suite when a changed file is outside `src/`, `web/` and `test/unit/`, such as config, lockfile, hooks, assets or specs), build, the Playwright smoke set (`npm run e2e:smoke`, the tests tagged `@smoke`), then `git diff --exit-code -- dist`
 
 Comment:
 source: specs/011-tests-and-ci/spec.md
