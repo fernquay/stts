@@ -1078,7 +1078,7 @@ Tags: PARTIAL, beforePARTIAL
 Comment:
 source: specs/011-tests-and-ci/spec.md
 enforcer: repo:.trunk/trunk.yaml#run: npm run gate
-enforcer: repo:package.json#"gate": "trunk check --ci --no-fix --all && biome ci . && tsc --noEmit && markdownlint-cli2 && vitest run
+enforcer: repo:package.json#"gate": "trunk check --ci --no-fix --all && biome ci . && tsc --noEmit && markdownlint-cli2 && npm run test:affected
 
 Tags: HARD, beforeHARD
 
