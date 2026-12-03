@@ -13,7 +13,8 @@
     "gate": "trunk check --ci --no-fix --all && biome ci . && tsc --noEmit && markdownlint-cli2 && npm run test:affected && npm run build && npm run e2e:smoke && git diff --exit-code -- dist",
     "test:affected": "node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- vitest run --maxWorkers=2",
     "e2e:smoke": "node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- playwright test --grep @smoke --pass-with-no-tests",
-    "maint": "depcruise --config .dependency-cruiser.cjs src web test && knip --no-progress && jscpd . --silent"
+    "maint": "depcruise --config .dependency-cruiser.cjs src web test && knip --no-progress && jscpd . --silent",
+    "postinstall": "patch-package --error-on-fail"
   },
   "dependencies": {
     "@base-ui/react": "1.8.0",
@@ -63,7 +64,8 @@
     "tsdown": "0.23.7",
     "typescript": "7.0.2",
     "vite": "8.3.8",
-    "vitest": "5.0.3"
+    "vitest": "5.0.3",
+    "patch-package": "8.0.1"
   },
   "overrides": {
     "tar": "7.5.24",

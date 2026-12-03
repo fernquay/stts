@@ -106,3 +106,4 @@ Against the coverage register in the mkb-agentops repo, skill `cover-the-whole-l
 - [x] B21 Trunk pre-push action runs `npm run gate` (vitest, e2e smoke, build)
 - [x] B22 index.html: the daemon serves the stts page at / on 127.0.0.1 (port `STTS_PORT`, default 15986), spec 001
 - [x] B23 `README.md` "Design decisions": Chrome recognition over a local recogniser, Piper over the online voice, one daemon slot with a 240 s budget, committed `dist/`, MCP over stdio, live hand-off, local push gate, each with the option rejected; details in specs 003, 008 to 014
+- [x] T27 patches/playwright-core+1.65.1.patch (agentops patch) applied by patch-package in postinstall; check: `ls patches` matches the installed playwright-core version

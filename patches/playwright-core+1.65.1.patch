@@ -1,0 +1,15 @@
+Patch-reason: mutes media and WebAudio in every headless browser context. Chromium already gets --mute-audio, WebKit and Firefox have no mute flag in playwright-core 1.65.1, so headless runs on those engines can play page audio on the laptop. Upstream: no setting. Security fix undone: no.
+
+diff --git a/node_modules/playwright-core/lib/coreBundle.js b/node_modules/playwright-core/lib/coreBundle.js
+index 0000000..0000001 100644
+--- a/node_modules/playwright-core/lib/coreBundle.js
++++ b/node_modules/playwright-core/lib/coreBundle.js
+@@ -53461,6 +53461,8 @@
+       async initialize() {
+         if (this.attribution.playwright.options.isInternalPlaywright)
+           return;
++        if (!this._browser.options.headful)
++          await this._internalAddInitScript("(()=>{const P=HTMLMediaElement.prototype,s=Object.getOwnPropertyDescriptor(P,'muted').set,pl=P.play;P.play=function(){s.call(this,true);return pl.apply(this,arguments)};const m=()=>document.querySelectorAll('audio,video').forEach(e=>s.call(e,true));new MutationObserver(m).observe(document,{childList:true,subtree:true});if(typeof AudioNode!=='undefined'){const c=AudioNode.prototype.connect;AudioNode.prototype.connect=function(t,...a){return t instanceof AudioDestinationNode?t:c.call(this,t,...a)}}})()");
+         this._debugger = new Debugger(this);
+         const shouldEnableDebugger = !this.attribution.playwright.options.isServer && (isUnderTest() || !!this._browser.options.headful);
+         if (shouldEnableDebugger) {
