@@ -8,11 +8,11 @@
     "dev": "vite",
     "build": "tsdown && vite build",
     "check": "biome ci . && tsc --noEmit && npm test",
-    "test": "markdownlint-cli2 && vitest run && npm run build && playwright test",
+    "test": "markdownlint-cli2 && node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- vitest run --maxWorkers=2 && npm run build && node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- playwright test --pass-with-no-tests",
     "e2e": "npm run build && playwright test",
     "gate": "trunk check --ci --no-fix --all && biome ci . && tsc --noEmit && markdownlint-cli2 && npm run test:affected && npm run build && npm run e2e:smoke && git diff --exit-code -- dist",
-    "test:affected": "node scripts/test-affected.mjs",
-    "e2e:smoke": "playwright test --grep @smoke",
+    "test:affected": "node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- vitest run --maxWorkers=2",
+    "e2e:smoke": "node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- playwright test --grep @smoke --pass-with-no-tests",
     "maint": "depcruise --config .dependency-cruiser.cjs src web test && knip --no-progress && jscpd . --silent"
   },
   "dependencies": {

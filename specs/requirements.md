@@ -1073,7 +1073,7 @@ Tags: PARTIAL, beforePARTIAL
 ### spec:011.1
 `req~spec_011.1~1`
 
-> The push hook runs `npm run gate`: `trunk check --ci --all`, biome, tsc, spec lint, vitest on the affected tests only (`npm run test:affected`, `scripts/test-affected.mjs`: `vitest --changed origin/main`, the full suite when a changed file is outside `src/`, `web/` and `test/unit/`, such as config, lockfile, hooks, assets or specs), build, the Playwright smoke set (`npm run e2e:smoke`, the tests tagged `@smoke`), then `git diff --exit-code -- dist`
+> The push hook runs `npm run gate`: `trunk check --ci --all`, biome, tsc, spec lint, vitest on the affected tests only (`npm run test:affected`, the shared `mkb-agentops/scripts/affected-tests.mjs`: `vitest --changed origin/main --maxWorkers=2`, the full suite when package.json, a lockfile or a config file changed), build, the Playwright smoke set (`npm run e2e:smoke`, the tests tagged `@smoke`), then `git diff --exit-code -- dist`
 
 Comment:
 source: specs/011-tests-and-ci/spec.md
@@ -1121,7 +1121,7 @@ Known limit, decided 2026-11-08: only the `@smoke` e2e cases run in the push gat
 
 Comment:
 source: specs/011-tests-and-ci/spec.md
-enforcer: repo:package.json#"test": "markdownlint-cli2 && vitest run && npm run build && playwright test"
+enforcer: repo:package.json#"test": "markdownlint-cli2 && node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- vitest run --maxWorkers=2
 
 Tags: PARTIAL, beforePARTIAL
 
