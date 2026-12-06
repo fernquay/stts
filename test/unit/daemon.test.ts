@@ -90,6 +90,20 @@ describe('daemon', () => {
     }
   });
 
+  it('a one-off notice with a launcher that throws fails fast with a clear error, never hangs', async () => {
+    page.detach();
+    deps.openWindow = () => {
+      throw new Error('No Chrome installations found.');
+    };
+    try {
+      const r = await post('/request', { kind: 'tts', text: 'voice test', close: true, who: 'agent' });
+      expect(r.status).toBe(504);
+      expect(await r.text()).toContain('could not open its voice window: No Chrome installations found.');
+    } finally {
+      deps.openWindow = async () => {};
+    }
+  });
+
   it('ping answers ok with X-Stts-Dir', async () => {
     const r = await app.request('/api/ping');
     expect(await r.text()).toBe('ok');

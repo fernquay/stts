@@ -57,6 +57,12 @@ export const dataDir =
     ? join(process.env['LOCALAPPDATA'] ?? homedir(), 'stts')
     : join(homedir(), '.local', 'share', 'stts');
 
+// Chrome++ (portable, the only browser on our PCs) is not where chrome-launcher looks.
+export function chromePath(): string {
+  const plus = join(process.env['LOCALAPPDATA'] ?? homedir(), 'Programs', 'ChromePlus', 'Chrome', 'chrome.exe');
+  return process.env['CHROME_PATH'] || (existsSync(plus) ? plus : getChromePath());
+}
+
 // Swappable side effects, so the tests run with no Chrome and no exit.
 export const deps = {
   log(line: string): void {
@@ -70,7 +76,7 @@ export const deps = {
     // web app and extension, and their installers popped up. Mic and autoplay for this page are
     // granted by Chrome policy (mkb-winops spec 027), so no prompt and no extra switches.
     const c = spawn(
-      getChromePath(),
+      chromePath(),
       ['--profile-directory=Default', `--app=http://127.0.0.1:${port}/`, '--window-size=1600,600'],
       {
         stdio: 'ignore', // SILENT-OK: chrome.exe hands the window to the running Chrome and exits
@@ -426,8 +432,10 @@ function send(): void {
       .catch((e: unknown) => {
         windowOpening = false;
         clearTimeout(windowTimer);
-        deps.log(`chrome launch failed ${e instanceof Error ? e.message : String(e)}`);
-        reopenSoon('window did not open');
+        const why = e instanceof Error ? e.message : String(e);
+        deps.log(`chrome launch failed ${why}`);
+        // A launch that throws never fixes itself: fail the call now, not after the whole budget.
+        if (slot) settle(504, `stts could not open its voice window: ${why}`);
       });
   }
 }
