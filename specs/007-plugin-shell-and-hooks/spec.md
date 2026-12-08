@@ -10,7 +10,7 @@ The plugin is how an agent session gets voice with one install. The hook lets Ma
 
 ## How it works
 
-- `.claude-plugin/plugin.json` and `marketplace.json` name the plugin and point at `github.com/markkennethbadilla/stts`. There is no version field; the commit is the version.
+- `.claude-plugin/plugin.json` and `marketplace.json` name the plugin and point at `github.com/fernquay/stts`. There is no version field; the commit is the version.
 - `.mcp.json` registers `stts-mcp` as `node ${CLAUDE_PLUGIN_ROOT}/dist/mcp.js` (spec 008).
 - `commands/stts.md` (and `commands/stts.toml` for agents that read TOML) and `skills/stts/SKILL.md` tell the agent the loop: call stt, act on each sentinel, answer every turn with tts and `listen=true`, speak before working, write for the ear.
 - `hooks/hooks.json` runs `hooks/notify-listen.mjs` on every `SubagentStop` and on `PostToolUse` of the `Workflow` tool, with a 5 second limit.

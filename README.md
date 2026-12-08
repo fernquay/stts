@@ -4,7 +4,7 @@ stts is a voice window for coding agents: an MCP server (`stts-mcp`, tools `stt`
 
 ## Install
 
-1. `/plugin marketplace add markkennethbadilla/stts`
+1. `/plugin marketplace add fernquay/stts`
 2. `/plugin install stts@stts-marketplace`
 3. Run `/stts` to start a voice conversation.
 

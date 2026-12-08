@@ -32,7 +32,7 @@ actions:
           value: ${env.PATHEXT}
         - name: PATH
           value: ${env.PATH}
-      run: node A:/personal-markkennethbadilla/mkb-agentops/scripts/speed-gate.mjs --clock-start markkennethbadilla/stts
+      run: node A:/personal-markkennethbadilla/mkb-agentops/scripts/speed-gate.mjs --clock-start fernquay/stts
     - id: gate-clock-end
       # queues SpeedFix when over budget; never blocks a push
       triggers: [{git_hooks: [pre-push]}]
@@ -45,7 +45,7 @@ actions:
           value: ${env.PATHEXT}
         - name: PATH
           value: ${env.PATH}
-      run: node A:/personal-markkennethbadilla/mkb-agentops/scripts/speed-gate.mjs --clock-end markkennethbadilla/stts
+      run: node A:/personal-markkennethbadilla/mkb-agentops/scripts/speed-gate.mjs --clock-end fernquay/stts
     - id: block-commit-on-findings
       run: trunk check --ci --no-fix -t git-commit --index-file '${env.GIT_INDEX_FILE}' --upstream=HEAD
       triggers: [{git_hooks: [pre-commit]}]

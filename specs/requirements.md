@@ -1159,8 +1159,8 @@ Needs: impl
 
 Comment:
 source: specs/011-tests-and-ci/spec.md
-enforcer: repo:.trunk/trunk.yaml#speed-gate.mjs --clock-end markkennethbadilla/stts
-enforcer: owner:mkb-agentops/gate-budgets.json#markkennethbadilla/stts
+enforcer: repo:.trunk/trunk.yaml#speed-gate.mjs --clock-end fernquay/stts
+enforcer: owner:mkb-agentops/gate-budgets.json#fernquay/stts
 
 Tags: HARD, beforeHARD
 

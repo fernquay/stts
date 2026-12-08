@@ -111,7 +111,7 @@ export const deps = {
   // The commit at the tip of main, '' when git or the network fails. git ls-remote has no API rate limit.
   remoteHead(): Promise<string> {
     return new Promise((done) => {
-      const repo = process.env['STTS_REPO'] ?? 'https://github.com/markkennethbadilla/stts.git';
+      const repo = process.env['STTS_REPO'] ?? 'https://github.com/fernquay/stts.git';
       const p = spawn('git', ['ls-remote', repo, 'refs/heads/main'], { windowsHide: true });
       let out = '';
       p.stdout?.on('data', (d: Buffer) => {
