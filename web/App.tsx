@@ -614,6 +614,8 @@ export function App() {
     const stream = aec.current?.stream ?? null;
     // The e2e suite injects a fake recogniser here.
     const Rec = (globalThis as { __sttsRecognition?: new () => Recognition }).__sttsRecognition ?? ChromeRecognition;
+    // Chrome runs one session at a time: a recogniser left running restarts on every abort and the two abort each other.
+    rec.current?.abort();
     const r = new Rec();
     consumed.current = 0;
     resultsSeen.current = 0;
@@ -622,6 +624,7 @@ export function App() {
     // A stopped recogniser still fires its end and error late; only the current one may move
     // the machine, or a dead one's end marks the new mic as stopped.
     const mine = (): boolean => rec.current === r;
+    (r as { onnote?: (t: string) => void }).onnote = (t) => mine() && log(`recogniser ${t}`);
     r.onstart = () => mine() && send({ type: 'MIC_STARTED' });
     r.onend = () => {
       if (!mine()) return;
@@ -634,9 +637,14 @@ export function App() {
       log(`mic error ${e.error ?? 'unknown'}`);
       send({ type: 'MIC_ERROR', ...(e.error ? { error: e.error } : {}) });
     };
-    r.onaudiostart = () => mine() && send({ type: 'AUDIO' });
+    r.onaudiostart = () => {
+      if (!mine()) return;
+      log('recogniser audiostart');
+      send({ type: 'AUDIO' });
+    };
     r.onspeechstart = () => {
       if (!mine()) return;
+      log('recogniser speechstart');
       heard.current.startAt ||= Date.now();
       send({ type: 'SPEECH_START' });
       // Barge latency (Mark 2026-10-15): the speech used to stop only on his final (end of his

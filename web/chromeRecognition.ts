@@ -5,6 +5,7 @@ type Native = {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
+  processLocally?: boolean;
   onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error?: string }) => void) | null;
@@ -23,12 +24,18 @@ const RESTART = new Set(['no-speech', 'aborted', 'network']);
 // A session that ended sooner than this waits before the restart, so a dead service never spins.
 const QUICK_MS = 500;
 const QUICK_WAIT_MS = 300;
+// Sessions that end this soon after they start mean Chrome or another page keeps aborting them.
+const SHORT_MS = 1000;
+const BACKOFF_FROM = 3; // short sessions in a row before the wait grows
+const LOCAL_AT = 6; // short sessions in a row before trying on-device recognition
+const MAX_WAIT_MS = 5000;
 
 const plain = (text: string, isFinal: boolean): Result => Object.assign([{ transcript: text }], { isFinal });
 
 export class ChromeRecognition {
   continuous = true;
   interimResults = true;
+  onnote: ((text: string) => void) | null = null;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((e: { error?: string }) => void) | null = null;
@@ -44,6 +51,8 @@ export class ChromeRecognition {
   private running = false;
   private begun = false;
   private fatal = false;
+  private short = 0;
+  private local = false;
 
   start(track?: MediaStreamTrack): void {
     this.track = track;
@@ -77,7 +86,10 @@ export class ChromeRecognition {
     n.continuous = true;
     n.interimResults = true;
     n.lang = 'en-US';
+    if (this.local) n.processLocally = true;
+    let started = false;
     n.onstart = () => {
+      started = true;
       if (this.begun) return;
       this.begun = true;
       this.onstart?.();
@@ -91,6 +103,8 @@ export class ChromeRecognition {
       this.onresult?.({ resultIndex: this.base.length + e.resultIndex, results: [...this.base, ...this.session] });
     };
     n.onerror = (e) => {
+      // Chrome 159 answers start(track) with 'network' before any start; its own capture works, so use that.
+      if (this.native === n && this.track && !started && e.error === 'network') this.track = undefined;
       if (this.native !== n || (e.error && RESTART.has(e.error))) return;
       this.fatal = true;
       this.onerror?.(e);
@@ -120,7 +134,30 @@ export class ChromeRecognition {
           this.finish();
         }
       };
-      if (Date.now() - at < QUICK_MS) setTimeout(again, QUICK_WAIT_MS);
+      // One log line per streak and per mode change, never one per restart.
+      if (Date.now() - at < SHORT_MS) {
+        this.short++;
+        if (this.short === BACKOFF_FROM)
+          this.onnote?.('sessions keep ending at once (mic busy or taken by another page), backing off');
+        if (this.short === LOCAL_AT && !this.local) {
+          this.local = true;
+          this.onnote?.('switching to on-device recognition');
+        } else if (this.short === LOCAL_AT * 2 && this.local) {
+          this.local = false;
+          this.onnote?.('on-device recognition did not help, back to the online service');
+        }
+      } else {
+        if (this.short >= BACKOFF_FROM)
+          this.onnote?.(`sessions stay open again (${this.local ? 'on-device' : 'online'})`);
+        this.short = 0;
+      }
+      const wait =
+        this.short >= BACKOFF_FROM
+          ? Math.min(MAX_WAIT_MS, QUICK_WAIT_MS * 2 ** (this.short - BACKOFF_FROM)) + Math.random() * 200
+          : Date.now() - at < QUICK_MS
+            ? QUICK_WAIT_MS
+            : 0;
+      if (wait) setTimeout(again, wait);
       else again();
     };
     try {

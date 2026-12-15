@@ -32,7 +32,26 @@ actions:
           value: ${env.PATHEXT}
         - name: PATH
           value: ${env.PATH}
-      run: node A:/personal-markkennethbadilla/mkb-agentops/scripts/speed-gate.mjs --clock-start fernquay/stts
+      run: node A:/shared/repos/personal/mkb-agentops/scripts/speed-gate.mjs --clock-start fernquay/stts
+    - id: preflight-on-push
+      display_name: Run every gate stage, keep going, list every failure at once
+      triggers: [{git_hooks: [pre-push]}]
+      environment:
+        - {name: PATH, value: "${env.PATH}"}
+        - {name: PATHEXT, value: "${env.PATHEXT}"}
+        - {name: SystemRoot, value: "${env.SYSTEMROOT}"}
+        - {name: SystemDrive, value: "${env.SYSTEMDRIVE}"}
+        - {name: ComSpec, value: "${env.COMSPEC}"}
+        - {name: TEMP, value: "${env.TEMP}"}
+        - {name: TMP, value: "${env.TMP}"}
+        - {name: APPDATA, value: "${env.APPDATA}"}
+        - {name: LOCALAPPDATA, value: "${env.LOCALAPPDATA}"}
+        - {name: USERPROFILE, value: "${env.USERPROFILE}"}
+        - {name: MISE_GLOBAL_CONFIG_FILE, value: "${env.MISE_GLOBAL_CONFIG_FILE}"}
+        - {name: TRUNK_GIT_STDIN_FILE, value: "${env.TRUNK_GIT_STDIN_FILE}"}
+        - {name: MKB_GATE_SLOT_HELD, value: "${env.MKB_GATE_SLOT_HELD}"}
+      run: node A:/shared/repos/personal/mkb-agentops/scripts/preflight.mjs . --hook
+      notify_on_error: false
     - id: gate-clock-end
       # queues SpeedFix when over budget; never blocks a push
       triggers: [{git_hooks: [pre-push]}]
@@ -45,7 +64,7 @@ actions:
           value: ${env.PATHEXT}
         - name: PATH
           value: ${env.PATH}
-      run: node A:/personal-markkennethbadilla/mkb-agentops/scripts/speed-gate.mjs --clock-end fernquay/stts
+      run: node A:/shared/repos/personal/mkb-agentops/scripts/speed-gate.mjs --clock-end fernquay/stts
     - id: block-commit-on-findings
       run: trunk check --ci --no-fix -t git-commit --index-file '${env.GIT_INDEX_FILE}' --upstream=HEAD
       triggers: [{git_hooks: [pre-commit]}]
@@ -63,10 +82,8 @@ actions:
         - name: USERPROFILE
           value: ${env.USERPROFILE}
       run: npm run gate
-      triggers: [{git_hooks: [pre-push]}]
       notify_on_error: false
     - id: block-push-on-opengrep
-      triggers: [{git_hooks: [pre-push]}]
       environment:
         - name: MISE_GLOBAL_CONFIG_FILE
           value: ${env.MISE_GLOBAL_CONFIG_FILE}
@@ -88,12 +105,10 @@ actions:
         - name: USERPROFILE
           value: ${env.USERPROFILE}
       run: npm run --silent maint
-      triggers: [{git_hooks: [pre-push]}]
       notify_on_error: false
     # Coverage register T24: every spec promise is a traced OpenFastTrace item (mkb-agentops spec 145).
     # The tracer is the maintainer's shared copy; a clone without it skips this action (public repo rule 1).
     - id: trace-on-push
-      triggers: [{git_hooks: [pre-push]}]
-      run: sh -c 't=A:/personal-markkennethbadilla/mkb-agentops/scripts/trace.mjs; [ -f "$t" ] || exit 0; node "$t" specs/requirements.md'
+      run: sh -c 't=A:/shared/repos/personal/mkb-agentops/scripts/trace.mjs; [ -f "$t" ] || exit 0; node "$t" specs/requirements.md'
       notify_on_error: false
-  enabled: [gate-clock-start, block-commit-on-findings, block-push-on-findings, block-push-on-opengrep, maintainability-on-push, trace-on-push, gate-clock-end]
+  enabled: [gate-clock-start, block-commit-on-findings, block-push-on-findings, block-push-on-opengrep, maintainability-on-push, trace-on-push, preflight-on-push, gate-clock-end]

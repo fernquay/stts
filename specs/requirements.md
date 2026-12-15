@@ -899,7 +899,7 @@ Needs: impl
 
 Comment:
 source: specs/008-mcp-server-and-client/spec.md
-enforcer: repo:package.json#npm run build && npm run e2e:smoke && git diff --exit-code -- dist
+enforcer: repo:package.json#lint:trunk lint:biome lint:tsc lint:md test:affected build e2e:smoke dist:clean
 
 Tags: HARD, beforeHARD
 
@@ -1078,7 +1078,7 @@ Tags: PARTIAL, beforePARTIAL
 Comment:
 source: specs/011-tests-and-ci/spec.md
 enforcer: repo:.trunk/trunk.yaml#run: npm run gate
-enforcer: repo:package.json#"gate": "trunk check --ci --no-fix --all && biome ci . && tsc --noEmit && markdownlint-cli2 && npm run test:affected
+enforcer: repo:package.json#"gate": "node A:/shared/repos/personal/mkb-agentops/scripts/preflight.mjs --npm lint:trunk lint:biome lint:tsc lint:md test:affected build e2e:smoke dist:clean"
 
 Tags: HARD, beforeHARD
 
@@ -1121,7 +1121,7 @@ Known limit, decided 2026-11-08: only the `@smoke` e2e cases run in the push gat
 
 Comment:
 source: specs/011-tests-and-ci/spec.md
-enforcer: repo:package.json#"test": "markdownlint-cli2 && node A:/personal-markkennethbadilla/mkb-agentops/scripts/affected-tests.mjs -- vitest run --maxWorkers=2
+enforcer: repo:package.json#"test": "node A:/shared/repos/personal/mkb-agentops/scripts/preflight.mjs --npm lint:md test:affected build test:e2e"
 
 Tags: PARTIAL, beforePARTIAL
 

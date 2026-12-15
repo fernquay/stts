@@ -96,4 +96,44 @@ describe('ChromeRecognition', () => {
     expect(ends).toHaveBeenCalledTimes(1);
     expect(made).toHaveLength(1);
   });
+
+  it('drops the mic track when Chrome answers it with network before any start', () => {
+    const tracks: unknown[] = [];
+    class T extends Fake {
+      override start(t?: unknown) {
+        tracks.push(t);
+        if (t) this.onerror?.({ error: 'network' });
+        else this.onstart?.();
+      }
+    }
+    (globalThis as unknown as { webkitSpeechRecognition: unknown }).webkitSpeechRecognition = T;
+    const r = new ChromeRecognition();
+    const starts = vi.fn();
+    r.onstart = starts;
+    r.start({} as MediaStreamTrack);
+    made[0]?.onend?.();
+    vi.advanceTimersByTime(1000);
+    expect(tracks).toHaveLength(2);
+    expect(tracks[1]).toBeUndefined();
+    expect(starts).toHaveBeenCalledTimes(1);
+  });
+
+  it('backs off, then tries on-device recognition, then goes back online, logging each change once', () => {
+    const notes: string[] = [];
+    const r = new ChromeRecognition();
+    r.onnote = (t) => notes.push(t);
+    r.start();
+    for (let i = 0; i < 12; i++) {
+      made.at(-1)?.onerror?.({ error: 'aborted' });
+      made.at(-1)?.onend?.();
+      vi.runOnlyPendingTimers();
+    }
+    expect(notes).toEqual([
+      expect.stringContaining('backing off'),
+      'switching to on-device recognition',
+      expect.stringContaining('back to the online service'),
+    ]);
+    expect(made.some((m) => (m as unknown as { processLocally?: boolean }).processLocally)).toBe(true);
+    expect((made.at(-1) as unknown as { processLocally?: boolean }).processLocally).toBeFalsy();
+  });
 });
