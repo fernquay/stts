@@ -6,7 +6,7 @@ Writes one line per notable event to `daemon.log` in the data folder, from both 
 
 ## Why it exists
 
-Voice problems are hard to reproduce. A plain log that tools and people can search shows what happened and when, without recording what Mark said.
+Voice problems are hard to reproduce. A plain log that tools and people can search shows what happened and when, without recording what the owner said.
 
 ## How it works
 
@@ -29,12 +29,12 @@ Each line is an ISO timestamp then the event. Lines from the page start with the
 | `page mic start timed out at STAGE` | a recogniser start reported nothing within 5 s and was restarted; STAGE is where it waited (cue, on-device check, getUserMedia, recogniser start) |
 | `window closed` | the Chrome window closed; the daemon stays up |
 | `page heard held for the next listen` | speech with no listen open, kept for the next one |
-| `page skipped by Mark` | Skip or Esc stopped the speech |
+| `page skipped by the owner` | Skip or Esc stopped the speech |
 | `page mic restart #N: reason` | watchdog, error or recogniser-ended restart |
 | `page turn sent MSms after the last words, N words (the window showed up to M)` | auto-send fired: the end-of-speech delay, and word counts only (never the words): N below M means the recogniser revised its own text or words were dropped |
 | `page light TURN` | the status light changed (notListening, speakNow, working, heard, background, agentSpeaking) |
 | `page mic error ERROR` | speech recognition error |
-| `page paused by Mark`, `page resumed by Mark` | mute and unmute |
+| `page paused by the owner`, `page resumed by the owner` | mute and unmute |
 | `page ws closed` | the page lost the daemon |
 
 What he says is never logged. Clip lines carry only the first 30 characters of the agent's speech.
@@ -59,8 +59,8 @@ Register B19 (ISO/IEC 25010:2023). Baselines measured 2026-11-26 unless dated.
 | Security | 0 secrets in repo; the daemon and Piper bind 127.0.0.1 only, nothing listens off the machine; floor 0 gitleaks findings | OWASP ASVS V14 config; alternative: LAN-reachable daemon (rejected: no auth needed when local only) | gitleaks in Trunk (`trunk check` in the gate) |
 | Maintainability | `npm run maint` 2026-11-26: 0 dependency violations (53 modules), 0 jscpd clones, knip clean; spec has the five sections; floor all three clean | dependency-cruiser, knip, jscpd; markdownlint MD043 for sections | `npm run maint`, `markdownlint-cli2` in `npm run gate` (Trunk pre-push) |
 | Flexibility and portability | n/a: one log file per data folder | n/a | n/a |
-| Safety | No audio and no secrets in the log; words heard are Mark's own text on his PC | data minimisation | code review |
-| Business outcome | n/a: Mark's personal voice tool, no business metric | n/a | n/a |
+| Safety | No audio and no secrets in the log; words heard are the owner's own text on his PC | data minimisation | code review |
+| Business outcome | n/a: the owner's personal voice tool, no business metric | n/a | n/a |
 | Cost | USD 0: Chrome speech recognition and local Piper, no paid API; floor no paid call added | free platform APIs first (rule 1) | n/a: no paid dependency to cap (rule 97) |
 
 ## What it reads and writes

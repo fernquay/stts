@@ -13,4 +13,4 @@ Ship verdict: SHIP. Totals: 8 cases, 8 PASS, 0 FAIL, 0 BLOCKED, 0 NOT RUN.
 | 7 | Push gate (biome, tsc, markdownlint, vitest, build, smoke e2e, dist diff, maintainability) | `git push` pre-push hooks | passed, main at e516e8c | PASS |
 | 8 | Live daemon runs the fix | `curl -sI http://127.0.0.1:15986/api/ping` | `x-stts-dir ...\stts\e516e8c883cd\dist` | PASS |
 
-Live proof on Mark's mic needs his voice: the next real barge logs `page voice play interrupted, no fallback` instead of `page voice fallback play AbortError`.
+Live proof on the owner's mic needs his voice: the next real barge logs `page voice play interrupted, no fallback` instead of `page voice fallback play AbortError`.

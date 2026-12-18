@@ -46,7 +46,7 @@ Register B19 (ISO/IEC 25010:2023). Baselines measured 2026-11-26 unless dated.
 | Maintainability | `npm run maint` 2026-11-26: 0 dependency violations (53 modules), 0 jscpd clones, knip clean; spec has the five sections; floor all three clean | dependency-cruiser, knip, jscpd; markdownlint MD043 for sections | `npm run maint`, `markdownlint-cli2` in `npm run gate` (Trunk pre-push) |
 | Flexibility and portability | Spare `STTS_PORT` for a live check without touching the running daemon | env config | live check in this spec |
 | Safety | `POST /api/shutdown` only on 127.0.0.1 | local-only control | `daemon.test.ts` |
-| Business outcome | n/a: Mark's personal voice tool, no business metric | n/a | n/a |
+| Business outcome | n/a: the owner's personal voice tool, no business metric | n/a | n/a |
 | Cost | USD 0: Chrome speech recognition and local Piper, no paid API; floor no paid call added | free platform APIs first (rule 1) | n/a: no paid dependency to cap (rule 97) |
 
 ## What it reads and writes

@@ -1,6 +1,6 @@
 {
   "name": "stts-marketplace",
-  "owner": { "name": "Mark Kenneth Badilla" },
+  "owner": { "name": "fernquay" },
   "plugins": [
     {
       "name": "stts",

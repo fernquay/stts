@@ -1,6 +1,6 @@
 # stts requirements
 
-OpenFastTrace register (coverage register T24, mkb-agentops spec 145 "Item format"): one item per promise, never and always line and known limit of `specs/*/spec.md` and `README.md`, with the test or gate that holds it. Traced on every push by Trunk action `trace-on-push`. HARD: a unit test or the `@smoke` e2e set in `npm run gate` refuses the miss. PARTIAL: the `Rationale:` names what is not held (often: the e2e case is outside the smoke set, so it runs only in the full `npm test` before a release). SOFT: history.
+OpenFastTrace register (coverage register T24, the ops repo spec 145 "Item format"): one item per promise, never and always line and known limit of `specs/*/spec.md` and `README.md`, with the test or gate that holds it. Traced on every push by Trunk action `trace-on-push`. HARD: a unit test or the `@smoke` e2e set in `npm run gate` refuses the miss. PARTIAL: the `Rationale:` names what is not held (often: the e2e case is outside the smoke set, so it runs only in the full `npm test` before a release). SOFT: history.
 
 ### spec:001.1
 `req~spec_001.1~1`
@@ -145,7 +145,7 @@ Needs: impl
 ### spec:002.5
 `req~spec_002.5~1`
 
-> **A listen is for the next new turn, never for permission (Mark 2026-11-08).** An agent that announces an action starts that work in the same turn as the tts call and never waits for a go-ahead
+> **A listen is for the next new turn, never for permission (the owner 2026-11-08).** An agent that announces an action starts that work in the same turn as the tts call and never waits for a go-ahead
 
 Rationale:
 Agent behaviour taught by the tool notes, `commands/stts.md` and the stts skill; no test can watch an agent wait for a go-ahead.
@@ -188,7 +188,7 @@ Needs: impl
 ### spec:002.8
 `req~spec_002.8~1`
 
-> **Silence never ends a listen while he is speaking (Mark 2026-11-08 22:03).**
+> **Silence never ends a listen while he is speaking (the owner 2026-11-08 22:03).**
 
 Comment:
 source: specs/002-turns/spec.md
@@ -477,7 +477,7 @@ Tags: PARTIAL, beforePARTIAL
 ### spec:005.1
 `req~spec_005.1~1`
 
-> Mute is absolute: once Mark mutes, nothing but his own click or key turns the mic back on.
+> Mute is absolute: once the owner mutes, nothing but his own click or key turns the mic back on.
 
 Comment:
 source: specs/005-page-machine-and-mute/spec.md
@@ -719,7 +719,7 @@ Tags: PARTIAL, beforePARTIAL
 ### spec:006.7
 `req~spec_006.7~1`
 
-> An agent never closes or kills the stts window on its own (Mark 2026-10-13): he may be using it from his phone
+> An agent never closes or kills the stts window on its own (the owner 2026-10-13): he may be using it from his phone
 
 Rationale:
 Agent behaviour; the daemon ignores a helper's close (spec:003.6), but nothing stops an agent killing the Chrome window by other means.
@@ -812,7 +812,7 @@ Needs: impl
 ### spec:007.6
 `req~spec_007.6~1`
 
-> A background result never cuts off his speech and never loses his words (Mark 2026-11-08).
+> A background result never cuts off his speech and never loses his words (the owner 2026-11-08).
 
 Comment:
 source: specs/007-plugin-shell-and-hooks/spec.md
@@ -922,7 +922,7 @@ Needs: impl
 ### spec:009.2
 `req~spec_009.2~1`
 
-> Nothing in `src/`, `web/` or `scripts/` may need `A:\`, mkb-agentops, mkb-winops, a vault or any account of ours.
+> Nothing in `src/`, `web/` or `scripts/` may need `A:\`, the ops repo, the ops repo, a vault or any account of ours.
 
 Comment:
 source: specs/009-install-and-upgrade/spec.md
@@ -1009,7 +1009,7 @@ Tags: PARTIAL, beforePARTIAL
 > Data a user already has (profile, settings, `config.json`) survives an upgrade; a moved folder is migrated in place.
 
 Rationale:
-The migration lives in mkb-agentops `setup-stts.ps1` for our machines; no test in this repo upgrades a data folder.
+The migration lives in the ops repo `setup-stts.ps1` for our machines; no test in this repo upgrades a data folder.
 
 Comment:
 source: specs/009-install-and-upgrade/spec.md
@@ -1033,7 +1033,7 @@ Tags: PARTIAL, beforePARTIAL
 ### spec:010.1
 `req~spec_010.1~1`
 
-> The gateway entry lives in mkb-agentops and points at `dist/mcp.js` with `STTS_WHO=agent`, so a helper agent cannot close Mark's window.
+> The gateway entry lives in the ops repo and points at `dist/mcp.js` with `STTS_WHO=agent`, so a helper agent cannot close the owner's window.
 
 Comment:
 source: specs/010-gateway-and-callbot-sharing/spec.md
@@ -1073,7 +1073,7 @@ Tags: PARTIAL, beforePARTIAL
 ### spec:011.1
 `req~spec_011.1~1`
 
-> The push hook runs `npm run gate`: `trunk check --ci --all`, biome, tsc, spec lint, vitest on the affected tests only (`npm run test:affected`, the shared `mkb-agentops/scripts/affected-tests.mjs`: `vitest --changed origin/main --maxWorkers=2`, the full suite when package.json, a lockfile or a config file changed), build, the Playwright smoke set (`npm run e2e:smoke`, the tests tagged `@smoke`), then `git diff --exit-code -- dist`
+> The push hook runs `npm run gate`: `trunk check --ci --all`, biome, tsc, spec lint, vitest on the affected tests only (`npm run test:affected`, the shared `the ops repo/scripts/affected-tests.mjs`: `vitest --changed origin/main --maxWorkers=2`, the full suite when package.json, a lockfile or a config file changed), build, the Playwright smoke set (`npm run e2e:smoke`, the tests tagged `@smoke`), then `git diff --exit-code -- dist`
 
 Comment:
 source: specs/011-tests-and-ci/spec.md
@@ -1128,7 +1128,7 @@ Tags: PARTIAL, beforePARTIAL
 ### spec:011.5
 `req~spec_011.5~1`
 
-> no GitHub Actions (removed 2026-10-23 on Mark's order)
+> no GitHub Actions (removed 2026-10-23 on the owner's order)
 
 Comment:
 source: specs/011-tests-and-ci/spec.md
@@ -1358,7 +1358,7 @@ Tags: PARTIAL, beforePARTIAL
 ### history.1
 `req~history.1~1`
 
-> Two bugs on 2026-10-05 (an undefined name that crashed the page, and mute being undone by a restart) reached Mark because nothing checked them.
+> Two bugs on 2026-10-05 (an undefined name that crashed the page, and mute being undone by a restart) reached the owner because nothing checked them.
 
 Rationale:
 History: why the tests exist.

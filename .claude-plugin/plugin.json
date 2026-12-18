@@ -1,7 +1,7 @@
 {
   "name": "stts",
   "description": "Talk to the model by voice: speech to text in, the reply spoken back, in a loop.",
-  "author": { "name": "Mark Kenneth Badilla" },
+  "author": { "name": "fernquay" },
   "repository": "https://github.com/fernquay/stts",
   "license": "MIT"
 }

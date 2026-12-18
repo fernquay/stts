@@ -25,7 +25,7 @@ The daemon listens on `127.0.0.1`, port `STTS_PORT` or 15986 by default.
 
 `/request` answers 200 with the reply text. Any other status is an error whose body is the error text: 400 bad input, 409 unanswered turn (spec 002), 504 `superseded` (spec 003).
 
-The request body is `{kind, text|file|url, part, listen, close, idleSec, rate, volume, ack, who, start}`. `start: true` goes only on the first call after Mark starts voice (/stts): it clears an End conversation. A tts call must carry exactly one of `text`, `file` or `url`. Ranges: `idleSec` 0 to 200 (default 200), `rate` 0.5 to 2, `volume` 0 to 1, `part` 1 or more. `who` is `session` by default. The MCP tool inputs (spec 008) are built from these same field definitions.
+The request body is `{kind, text|file|url, part, listen, close, idleSec, rate, volume, ack, who, start}`. `start: true` goes only on the first call after the owner starts voice (/stts): it clears an End conversation. A tts call must carry exactly one of `text`, `file` or `url`. Ranges: `idleSec` 0 to 200 (default 200), `rate` 0.5 to 2, `volume` 0 to 1, `part` 1 or more. `who` is `session` by default. The MCP tool inputs (spec 008) are built from these same field definitions.
 
 WebSocket messages, one checked list per direction:
 
@@ -64,7 +64,7 @@ Register B19 (ISO/IEC 25010:2023). Baselines measured 2026-11-26 unless dated.
 | Maintainability | `npm run maint` 2026-11-26: 0 dependency violations (53 modules), 0 jscpd clones, knip clean; spec has the five sections; floor all three clean | dependency-cruiser, knip, jscpd; markdownlint MD043 for sections | `npm run maint`, `markdownlint-cli2` in `npm run gate` (Trunk pre-push) |
 | Flexibility and portability | Wording changes in one file (`src/protocol.ts`) reach stts and the callbot | one owner per fact (house rule 37) | callbot parity test (spec 010) |
 | Safety | n/a: messages carry no action that changes data | n/a | n/a |
-| Business outcome | n/a: Mark's personal voice tool, no business metric | n/a | n/a |
+| Business outcome | n/a: the owner's personal voice tool, no business metric | n/a | n/a |
 | Cost | USD 0: Chrome speech recognition and local Piper, no paid API; floor no paid call added | free platform APIs first (rule 1) | n/a: no paid dependency to cap (rule 97) |
 
 ## What it reads and writes

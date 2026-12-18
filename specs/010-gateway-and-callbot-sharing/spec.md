@@ -19,12 +19,12 @@ flowchart LR
   C -->|same word list| R[readsUnfinished]
 ```
 
-- The gateway entry lives in mkb-agentops and points at `dist/mcp.js` with `STTS_WHO=agent`, so a helper agent cannot close Mark's window. One exception, the one-off notice (Mark 2026-11-05): a tts with close and no listen, sent while no voice window is open (or into a window only notices have used), is marked `notice` by the daemon, speaks with the mic off and closes, from any caller. A window a listen or a plain tts has used is a conversation window and is never closed this way. A notice that cannot open its window (Chrome++ not found, launch error) fails at once with a 504 naming the cause instead of retrying for the whole request budget; the daemon finds Chrome++ under LOCALAPPDATA in Programs/ChromePlus/Chrome/chrome.exe (or CHROME_PATH) before asking chrome-launcher.
+- The gateway entry lives in the ops repo and points at `dist/mcp.js` with `STTS_WHO=agent`, so a helper agent cannot close the owner's window. One exception, the one-off notice (the owner 2026-11-05): a tts with close and no listen, sent while no voice window is open (or into a window only notices have used), is marked `notice` by the daemon, speaks with the mic off and closes, from any caller. A window a listen or a plain tts has used is a conversation window and is never closed this way. A notice that cannot open its window (Chrome++ not found, launch error) fails at once with a 504 naming the cause instead of retrying for the whole request budget; the daemon finds Chrome++ under LOCALAPPDATA in Programs/ChromePlus/Chrome/chrome.exe (or CHROME_PATH) before asking chrome-launcher.
 - Both paths share one daemon, so only one conversation is ever live.
 - The callbot imports `src/sentences.ts`. Its `turn.mjs` keeps the same `readsUnfinished` word list; a parity test checks they match.
-- Mic mute (spec 005) is stts only: muting drops every word heard or held, and only speech after unmute counts. The callbot has no mute; Mark mutes in the meeting, so it never receives his stream. Recorded in the callbot's spec 004 parity table.
+- Mic mute (spec 005) is stts only: muting drops every word heard or held, and only speech after unmute counts. The callbot has no mute; the owner mutes in the meeting, so it never receives his stream. Recorded in the callbot's spec 004 parity table.
 - The barge-in toggle (spec 006) is stts only: in a meeting her voice is a separate participant and never reaches his stream, so the callbot has nothing to mute. Recorded in the callbot's spec 004 parity table.
-- Idle end (spec 005) is stts only: a meeting has long quiet stretches by design, so the callbot never leaves on silence; it leaves when the meeting ends or Mark tells it to. Recorded in the callbot's spec 004 parity table.
+- Idle end (spec 005) is stts only: a meeting has long quiet stretches by design, so the callbot never leaves on silence; it leaves when the meeting ends or the owner tells it to. Recorded in the callbot's spec 004 parity table.
 
 ## Quality bar
 
@@ -41,7 +41,7 @@ Register B19 (ISO/IEC 25010:2023). Baselines measured 2026-11-26 unless dated.
 | Maintainability | `npm run maint` 2026-11-26: 0 dependency violations (53 modules), 0 jscpd clones, knip clean; spec has the five sections; floor all three clean | dependency-cruiser, knip, jscpd; markdownlint MD043 for sections | `npm run maint`, `markdownlint-cli2` in `npm run gate` (Trunk pre-push) |
 | Flexibility and portability | New agent CLIs get voice by joining the gateway, no stts change | gateway pattern | n/a: no per-CLI code |
 | Safety | n/a: same daemon rules as spec 003 | n/a | n/a |
-| Business outcome | n/a: Mark's personal voice tool, no business metric | n/a | n/a |
+| Business outcome | n/a: the owner's personal voice tool, no business metric | n/a | n/a |
 | Cost | USD 0: Chrome speech recognition and local Piper, no paid API; floor no paid call added | free platform APIs first (rule 1) | n/a: no paid dependency to cap (rule 97) |
 
 ## What it reads and writes
