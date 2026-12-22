@@ -22,23 +22,7 @@ The local engine was built because Chrome's recogniser lost words: sessions that
 - **Voice (fallback).** `pickVoice` uses the voice saved in settings if the browser has it, else the best English one: a Natural or Online neural voice (the ops repo turns on NaturalVoiceSAPIAdapter online voices, no local model), then a Google voice, then the first English voice. The settings list shows the English voices the browser reports.
 - **Echo.** The browser voice plays outside the page's audio, so echo cancellation cannot remove it. With barge-in on, use a headset; with it off the mic track is muted while the agent speaks (spec 006). The page's text echo check (spec 005) still drops anything that matches what the agent just said.
 - **Listens never clear words.** Opening a listen never clears words already heard: the mic stays on between listens. Only a sent turn clears them.
-- **Tests.** The e2e suite injects a fake recogniser as `globalThis.__sttsRecognition` and a fake `speechSynthesis` (`__tts`, `test/e2e/fixtures.ts`); `test/unit/chrome-recognition.test.ts` covers the restart and error rules.
-
-## Quality bar
-
-| Aspect | Metric | Best practice | Baseline (2026-11-25) | Alternatives tried | Gate floor |
-| --- | --- | --- | --- | --- | --- |
-| Functional suitability | words heard come back as text; turn rules unchanged | Web Speech API continuous + interim results, restart on `end` | e2e 31/31 with the fake recogniser; unit 204/204 | local Parakeet via onnx-asr (dropped: the owner wants no local model) | `npm test` all pass |
-| Performance efficiency | clip synth time, warm | local Piper, warm at daemon start, next clip prefetched | Piper 0.17-0.30 s per 48-char clip (2026-11-26) | MS Online voice (network lag, the owner 2026-11-26) | `OK piper clip` lines in daemon.log |
-| Compatibility | Chrome and Chromium only | feature-detect `SpeechRecognition` / `webkitSpeechRecognition` | Chrome on this PC: recognizer present, 19 voices with online neural ones | none | e2e on Chromium |
-| Interaction capability | natural voice picked by default | rank Natural or Online neural, then Google, then any English | Microsoft Aria/Andrew/Ava Online available | robotic SAPI David/Zira (ranked last) | none yet: `pickVoice` in `web/App.tsx` has no unit case (known gap, specs/requirements.md) |
-| Reliability | no words lost across recogniser restarts | restart at once on `end`, keep interim text | covered by e2e restart cases | daemon ASR with audio pipe (removed) | e2e restart cases pass |
-| Security | audio never stored | no local recording | nothing written | n/a | n/a: no data at rest |
-| Maintainability | engine code size | use the platform API | asr.ts, asr_worker.py, Piper code removed | n/a | knip/depcruise clean (`npm run maint`) |
-| Flexibility | voice choice | saved setting wins | settings list shows browser English voices | n/a | n/a: settings unchanged |
-| Safety | n/a | n/a | n/a | n/a | n/a: speech I/O only |
-| Business outcome | n/a | n/a | n/a | n/a | n/a: personal tool |
-| Cost | $0 | built-in browser services | $0 | n/a | n/a: no paid API |
+- **Fakes.** The page takes a recogniser from `globalThis.__sttsRecognition` when one is set.
 
 ## What it reads and writes
 
@@ -46,4 +30,4 @@ Reads the microphone through Chrome and uses Chrome's speech services (recogniti
 
 ## How to run, check and hand over
 
-`npm test` runs the unit tests (including `chrome-recognition.test.ts`) and the e2e suite. By hand: open the window (`/stts`), speak, and watch interim words appear and a turn arrive; speak for over a minute and check no words are lost across Chrome's session restarts. An agent shell cannot speak aloud (never unprompted), so the voice is checked by the e2e fake and by reading the built page bundle. Machines that ran the old engine can delete their `piper` and `asr` folders under the data folder, `silero_vad.onnx` under `models`, and the shared `piper` and `parakeet` model folders; the ops repo `setup-stts.ps1` recycles what it installed.
+By hand: open the window (`/stts`), speak, and watch interim words appear and a turn arrive; speak for over a minute and check no words are lost across Chrome's session restarts. An agent shell cannot speak aloud (never unprompted), so the voice is checked by reading the built page bundle. Machines that ran the old engine can delete their `piper` and `asr` folders under the data folder, `silero_vad.onnx` under `models`, and the shared `piper` and `parakeet` model folders; the ops repo `setup-stts.ps1` recycles what it installed.

@@ -10,13 +10,15 @@ stts is a voice window for coding agents: an MCP server (`stts-mcp`, tools `stt`
 
 Needs Node 20+ and Chrome. Speech recognition is Chrome's own (it uses Google's service, so it needs a network); the voice is Piper after `node scripts/install.mjs` (a Python venv and one pinned voice under `%LOCALAPPDATA%\stts`), otherwise the best English voice the browser offers, changeable in settings.
 
-No `npm install` or build happens on install: the bundled `dist/` (self-contained `dist/mcp.js` and `dist/daemon.js`, plus the page) is committed to the repository. After changing `src/`, `web/` or `public/`, run `npm run build` and commit `dist/` with the change; the push gate fails on a stale `dist/`.
+No `npm install` or build happens on install: the bundled `dist/` (self-contained `dist/mcp.js` and `dist/daemon.js`, plus the page) is committed to the repository. After changing `src/`, `web/` or `public/`, run `npm run build` and commit `dist/` with the change; the push check fails on a stale `dist/`.
 
 Gateway (MCPJungle, every agent): register a stdio server with command `node <repo>/dist/mcp.js` (no build needed, `dist/` is committed) and env `STTS_WHO=agent`, so a helper agent cannot close the session's window. Our own machines register it from the ops repo (spec 010).
 
-For development: `npm ci`, then `npm run check` and `npm run build`. `npm run e2e` builds once, starts the daemon on `STTS_TEST_PORT` (default 15990) with its own data dir under `test-results/`, and drives the page in headless Chromium with a fake speech recogniser, a fake browser voice, fake media and `page.clock`. Locally it uses the shared Playwright headless shell from `the ops repo/versions.json`.
+For development: `npm ci`, then `npm run build`.
 
-Checks: a local Trunk push gate (`npm run gate`, spec 011), no GitHub Actions. Run `trunk git-hooks sync` once per clone.
+## Checks
+
+`lefthook.yml` runs them: Betterleaks (secrets), Biome, the typecheck, the build with a stale-`dist/` check, and the floor tests in `test/floors.test.ts` (mute, loopback only, no private paths). Turn them on in a new clone with `lefthook install`. No GitHub Actions.
 
 ## Design decisions
 
@@ -25,15 +27,15 @@ Each choice, the option rejected and why. A new one is added here in the change 
 - Listening uses Chrome's built-in `SpeechRecognition`. Rejected: a local recogniser (sherpa-onnx voice detection, then Parakeet through onnx-asr), removed because no local speech model is wanted for listening; the page restarts Chrome's sessions itself so no words are lost (spec 014).
 - Speaking uses local Piper when installed, the browser voice otherwise. Rejected: the Microsoft Online voice as the default (network lag before each clip). Piper starts with the daemon, so the first clip is warm (spec 014).
 - One daemon holds one request at a time with a 240 s budget. Rejected: a window per call and long blocking calls, which MCP gateways drop near 300 s (spec 003).
-- `dist/` is committed and the commit is the version. Rejected: building on install, which fails for a user without the build tools; the gate fails a stale `dist/` (spec 009).
+- `dist/` is committed and the commit is the version. Rejected: building on install, which fails for a user without the build tools; the push check fails a stale `dist/` (spec 009).
 - Tools speak MCP over stdio, the same `dist/mcp.js` behind a gateway. Rejected: an HTTP-only server, which not every agent CLI can call (specs 008, 010).
 - A new version hands over from the running daemon between turns. Rejected: asking for a restart, which loses the conversation (spec 013).
-- Checks run in a local Trunk push gate. Rejected: hosted CI, which sat red on main for six commits because nobody ran it before pushing (spec 011).
+- Checks run locally through lefthook. Rejected: hosted CI, which sat red on main for six commits because nobody ran it before pushing.
 
 ## Changes that remove or rename something
 
 - A removed or renamed tool, argument, sentinel or setting is listed under this heading in the same commit, with what replaces it; installs update on their own, so this is where users find out.
-- Wording an agent reads lives in `src/protocol.ts`; a change updates `test/fixtures/old-contract.json` on purpose and the callbot in the same session (spec 001).
+- Wording an agent reads lives in `src/protocol.ts`; a change updates the callbot in the same session (spec 001).
 - A renamed setting or moved data folder is migrated in place on the first start of the new version, so a user's settings and profile survive (spec 009, public repo rule 6).
 - Nothing listed yet.
 
@@ -49,5 +51,4 @@ Each choice, the option rejected and why. A new one is added here in the change 
 - [008 MCP server and client](specs/008-mcp-server-and-client/spec.md)
 - [009 Install and upgrade](specs/009-install-and-upgrade/spec.md)
 - [010 Gateway and callbot sharing](specs/010-gateway-and-callbot-sharing/spec.md)
-- [011 Tests and CI](specs/011-tests-and-ci/spec.md)
 - [012 Logging](specs/012-logging/spec.md)

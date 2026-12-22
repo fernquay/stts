@@ -1,0 +1,19 @@
+# Maintained checks only, run by lefthook. New clone: `npm ci`, then `lefthook install`.
+pre-commit:
+  jobs:
+    - name: betterleaks
+      run: betterleaks fs {staged_files} --redact --no-banner
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: betterleaks
+      run: betterleaks git . --revision origin/main..HEAD --redact --no-banner
+    - name: biome
+      run: npm run -s lint:biome
+    - name: typecheck
+      run: npm run -s lint:tsc
+    - name: build
+      run: npm run -s build && npm run -s dist:clean
+    - name: floor-tests
+      run: npm test --silent

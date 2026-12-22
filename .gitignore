@@ -22,14 +22,6 @@ dist-ssr
 *.sln
 *.sw?
 
-test-results
-playwright-report
-.trunk/out
-.trunk/actions
-.trunk/logs
-.trunk/notifications
-.trunk/plugins
-.trunk/tools
 
 # secrets and keys (2026-11-08)
 .env
