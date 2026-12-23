@@ -1,6 +1,0 @@
-{
-  "entry": ["hooks/notify-listen.mjs", "scripts/install.mjs"],
-  "ignore": ["dist/**"],
-  "ignoreExportsUsedInFile": true,
-  "ignoreIssues": { "web/components/ui/**": ["exports", "types"] }
-}
