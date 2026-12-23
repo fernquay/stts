@@ -48,7 +48,9 @@ export async function ping(): Promise<'ours' | 'stale' | 'busy' | 'down'> {
   try {
     const barge = await fetch(`${daemonUrl()}/barge`, { signal: AbortSignal.timeout(2000) });
     if (((await barge.json()) as { open?: boolean }).open) return 'busy';
-  } catch {}
+  } catch {
+    // No answer: nobody is talking through it.
+  }
   return 'stale';
 }
 

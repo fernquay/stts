@@ -708,6 +708,7 @@ export async function loadText(file?: string, url?: string): Promise<string> {
 // MCP client it began with, and when no daemon answered that old client started its own, older
 // daemon, so the window came back on an old build. A closed window or an End leaves it idle.
 export const app = new Hono();
+// oxlint-disable-next-line typescript/unbound-method -- the package hands out free functions, its README takes them apart like this
 const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
 
 app.use('*', async (c, next) => {
@@ -996,7 +997,7 @@ app.get(
         link = attachPage((m) => ws.send(JSON.stringify(m)));
         closePage = () => ws.close();
       },
-      onMessage: (e) => link?.onMessage(String(e.data)),
+      onMessage: (e) => link?.onMessage(typeof e.data === 'string' ? e.data : ''),
       onClose: () => link?.detach(),
     };
   }),
@@ -1022,7 +1023,9 @@ export function start(p: number = port): void {
   // inherited that, so a busy machine held the first word for seconds (2026-10-10).
   try {
     setPriority(constants.priority.PRIORITY_NORMAL);
-  } catch {}
+  } catch (e) {
+    console.error(`priority stays as inherited: ${(e as Error).message}`);
+  }
   const server = serve({ fetch: app.fetch, port: p, hostname: '127.0.0.1' }, () => {
     deps.log(`daemon start pid ${process.pid}`);
     startPiper();

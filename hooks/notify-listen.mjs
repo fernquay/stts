@@ -9,7 +9,9 @@ try {
   let s = '';
   for await (const c of process.stdin) s += c;
   p = JSON.parse(s);
-} catch {}
+} catch {
+  // No event on stdin: treated as an event without fields.
+}
 const port = Number(process.env.STTS_PORT) || 15986;
 let query = '';
 const sid = encodeURIComponent(String(p.session_id ?? ''));
@@ -18,7 +20,9 @@ if (p.hook_event_name === 'PreToolUse') {
   // This session is the one listening: tell the daemon, which wakes only for this session's agents.
   try {
     await fetch(`http://127.0.0.1:${port}/session?id=${sid}`, { method: 'POST', signal: AbortSignal.timeout(2000) });
-  } catch {} // SILENT-OK: a hook never blocks the session
+  } catch {
+    // The daemon is not running: a hook never blocks the session.
+  }
   process.exit(0);
 }
 if (p.hook_event_name === 'PostToolUse') {
@@ -34,5 +38,7 @@ if (p.hook_event_name === 'PostToolUse') {
 }
 try {
   await fetch(`http://127.0.0.1:${port}/notify${query}`, { method: 'POST', signal: AbortSignal.timeout(2000) });
-} catch {}
+} catch {
+  // The daemon is not running: nobody to wake.
+}
 process.exit(0);

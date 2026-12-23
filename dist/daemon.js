@@ -19519,7 +19519,7 @@ app.get("/ws", upgradeWebSocket(() => {
 			link = attachPage((m) => ws.send(JSON.stringify(m)));
 			closePage = () => ws.close();
 		},
-		onMessage: (e) => link?.onMessage(String(e.data)),
+		onMessage: (e) => link?.onMessage(typeof e.data === "string" ? e.data : ""),
 		onClose: () => link?.detach()
 	};
 }));
@@ -19539,7 +19539,9 @@ async function exitCodeWhenTaken(p) {
 function start(p = port) {
 	try {
 		setPriority(constants.priority.PRIORITY_NORMAL);
-	} catch {}
+	} catch (e) {
+		console.error(`priority stays as inherited: ${e.message}`);
+	}
 	const server = serve({
 		fetch: app.fetch,
 		port: p,
