@@ -1,7 +1,7 @@
 # Shared checks come from the list below; ours are the jobs it does not have. New clone: `npm ci`.
 remotes:
   - git_url: https://github.com/shared-code-checks/code-checks
-    ref: v1.0.1
+    ref: v1.2.0
 
 pre-push:
   jobs:
