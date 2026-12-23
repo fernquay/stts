@@ -711,7 +711,19 @@ export const app = new Hono();
 // oxlint-disable-next-line typescript/unbound-method -- the package hands out free functions, its README takes them apart like this
 const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
 
+// The daemon has no login, so where a call comes from is the check. Without it any web page could open
+// /ws as the voice window (read the replies, send turns) or POST /request with a file path, as a
+// text/plain POST needs no preflight. Host: this PC, or its tailnet name through `tailscale serve`
+// (spec 006); a rebinding page carries its own name. Origin: a browser sends it on every such call.
+const OWN_HOST = /^(127\.0\.0\.1|localhost|([a-z0-9-]+\.)+ts\.net)(:\d+)?$/i;
 app.use('*', async (c, next) => {
+  const host = c.req.header('host') ?? new URL(c.req.url).host;
+  const origin = c.req.header('origin');
+  if (!OWN_HOST.test(host) || (origin && origin !== `http://${host}` && origin !== `https://${host}`)) {
+    deps.log(`refused ${c.req.method} ${c.req.path} host ${host} origin ${origin ?? '-'}`);
+    c.res = c.text('forbidden', 403);
+    return;
+  }
   await next();
   c.header('X-Stts-Dir', here);
   if (isLatest()) c.header('X-Stts-Latest', '1');

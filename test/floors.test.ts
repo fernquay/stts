@@ -106,3 +106,17 @@ it('the daemon and Piper bind 127.0.0.1 only', () => {
   expect(d).toContain("'--host', '127.0.0.1'");
   expect(d).not.toMatch(/hostname: '0\.0\.0\.0'|'--host', '0\.0\.0\.0'/);
 });
+
+describe('loopback only', () => {
+  it('a web page or a rebound name is refused; this PC, the page and the tailnet name are not', async () => {
+    const { app, deps } = await import('../src/daemon');
+    vi.spyOn(deps, 'log').mockImplementation(() => {});
+    const status = async (headers: Record<string, string>) => (await app.request('/api/ping', { headers })).status;
+    expect(await status({ host: '127.0.0.1:15986' })).toBe(200);
+    expect(await status({ host: '127.0.0.1:15986', origin: 'http://127.0.0.1:15986' })).toBe(200);
+    expect(await status({ host: 'pc.tail1.ts.net', origin: 'https://pc.tail1.ts.net' })).toBe(200);
+    expect(await status({ host: '127.0.0.1:15986', origin: 'https://evil.example' })).toBe(403);
+    expect(await status({ host: '127.0.0.1:15986', origin: 'https://evil.tail2.ts.net' })).toBe(403);
+    expect(await status({ host: 'evil.example:15986' })).toBe(403);
+  });
+});

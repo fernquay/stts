@@ -19267,7 +19267,15 @@ async function loadText(file, url) {
 }
 const app = new Hono();
 const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
+const OWN_HOST = /^(127\.0\.0\.1|localhost|([a-z0-9-]+\.)+ts\.net)(:\d+)?$/i;
 app.use("*", async (c, next) => {
+	const host = c.req.header("host") ?? new URL(c.req.url).host;
+	const origin = c.req.header("origin");
+	if (!OWN_HOST.test(host) || origin && origin !== `http://${host}` && origin !== `https://${host}`) {
+		deps.log(`refused ${c.req.method} ${c.req.path} host ${host} origin ${origin ?? "-"}`);
+		c.res = c.text("forbidden", 403);
+		return;
+	}
 	await next();
 	c.header("X-Stts-Dir", here);
 	if (isLatest()) c.header("X-Stts-Latest", "1");

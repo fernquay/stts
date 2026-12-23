@@ -25,6 +25,7 @@ He talks hands-free and glances at the window. Colour and sound tell him the sta
 - **Earcons:** Kenney Interface Sounds (CC0) in `public/earcon/`: `listen-open`, `turn-captured`, `background-result`, one per state change.
 - The 1600x600 strip and a 390 wide phone layout come from Tailwind container queries.
 - **On the phone, away from the PC** (the owner 2026-10-13): `tailscale serve --bg --https=443 http://127.0.0.1:15986` puts the page at `https://<pc>.<tailnet>.ts.net/`, tailnet only. The page opens its `/ws` socket with `wss` when it was loaded over https, so the phone's own mic and speaker carry the conversation. The page that attached last gets the turns. An agent never closes or kills the stts window on its own (the owner 2026-10-13): he may be using it from his phone; if both pages could feed turns, the agent asks him which one he is on. `tailscale serve --https=443 off` ends it.
+- **Who may call the daemon** (2026-12-23): it has no login, so every request and the `/ws` upgrade must name this PC (`127.0.0.1`, `localhost`) or a `*.ts.net` tailnet name in `Host`, and an `Origin`, when sent, must be that same host; anything else is `403` and a `refused` line in `daemon.log`. Before this, any web page open on the PC could attach as the voice window and send turns, or have a local file read to it.
 
 The status icon turns red when the mic has failed (spec 005).
 
