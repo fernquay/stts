@@ -446,8 +446,10 @@ function occupy(id: number, body: RequestBody, ms: number, caller: AbortSignal):
   const result = new Promise<Reply>((resolve) => {
     // Out of time, or the caller hung up (an MCP client's own tool timeout): a turn settled into a
     // call nobody reads is lost, so the call ends here and his words wait for the next listen.
+    // Not the id: every part of a read-aloud and its listen share one, and each adds a listener.
+    let mine: Slot | null = null;
     const expire = (): void => {
-      if (slot?.id !== id) return;
+      if (slot !== mine) return;
       if (isListen(body)) {
         release('timeout');
         keepCarry = true;
@@ -455,7 +457,8 @@ function occupy(id: number, body: RequestBody, ms: number, caller: AbortSignal):
         settle(200, LISTEN_CONTINUES);
       } else settle(200, readNotes.spoken);
     };
-    slot = { id, body, timer: setTimeout(expire, Math.max(0, ms)), done: resolve };
+    mine = { id, body, timer: setTimeout(expire, Math.max(0, ms)), done: resolve };
+    slot = mine;
     caller.addEventListener('abort', expire, { once: true });
   });
   if (held && isListen(body)) {

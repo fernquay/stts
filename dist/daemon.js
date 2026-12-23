@@ -19050,8 +19050,9 @@ function send() {
 function occupy(id, body, ms, caller) {
 	if (isListen(body)) keepCarry = false;
 	const result = new Promise((resolve) => {
+		let mine = null;
 		const expire = () => {
-			if (slot?.id !== id) return;
+			if (slot !== mine) return;
 			if (isListen(body)) {
 				release("timeout");
 				keepCarry = true;
@@ -19059,12 +19060,13 @@ function occupy(id, body, ms, caller) {
 				settle(200, LISTEN_CONTINUES);
 			} else settle(200, readNotes.spoken);
 		};
-		slot = {
+		mine = {
 			id,
 			body,
 			timer: setTimeout(expire, Math.max(0, ms)),
 			done: resolve
 		};
+		slot = mine;
 		caller.addEventListener("abort", expire, { once: true });
 	});
 	if (held && isListen(body)) {
