@@ -11,7 +11,7 @@ import { readsUnfinished } from '../src/protocol';
  */
 export const INTERIM_EXTRA_MS = 200;
 export const MAX_TALK_HOLD_MS = 6_000;
-export const WATCHDOG_MS = 2000;
+const WATCHDOG_MS = 2000;
 export const MAX_BACKOFF_MS = 2000;
 export const LANG_ERR = 'language-not-supported';
 

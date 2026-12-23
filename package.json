@@ -26,9 +26,9 @@
     "chrome-launcher": "1.2.3",
     "class-variance-authority": "0.7.1",
     "cn": "0.4.0",
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.2",
     "fastest-levenshtein": "1.0.16",
-    "hono": "4.13.23",
+    "hono": "4.13.26",
     "lucide-react": "1.52.0",
     "motion": "14.0.0",
     "react": "19.3.1",
@@ -57,6 +57,6 @@
   },
   "overrides": {
     "tar": "7.5.24",
-    "minimatch": "11.0.9"
+    "minimatch": "11.0.10"
   }
 }
