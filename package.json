@@ -11,7 +11,7 @@
     "lint:biome": "biome ci .",
     "typecheck": "tsc --noEmit",
     "dist:clean": "git diff --exit-code -- dist",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install || exit 0"
   },
   "dependencies": {
     "@base-ui/react": "1.8.0",
