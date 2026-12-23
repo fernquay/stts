@@ -21721,25 +21721,25 @@ async function ensureDaemon() {
 	}
 	throw new Error("stts daemon did not start");
 }
-async function post(body) {
+async function post(body, cancelled) {
 	const res = await fetch(`${daemonUrl()}/request`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(budgetMs() + 5e3)
+		signal: AbortSignal.any([cancelled, AbortSignal.timeout(budgetMs() + 5e3)])
 	});
 	const text = await res.text();
 	if (!res.ok) throw new Error(text);
 	return text;
 }
-async function request(body) {
+async function request(body, cancelled) {
 	await ensureDaemon();
 	try {
-		return await post(body);
+		return await post(body, cancelled);
 	} catch (e) {
 		if (!daemonGone(e)) throw e;
 		await ensureDaemon();
-		return await post(body);
+		return await post(body, cancelled);
 	}
 }
 // src/mcp.ts
@@ -21755,18 +21755,18 @@ const reply = (text) => ({ content: [{
 server.registerTool("stt", {
 	description: STT_DESCRIPTION,
 	inputSchema: sttShape
-}, async (a) => reply(await request({
+}, async (a, { signal }) => reply(await request({
 	kind: "stt",
 	who,
 	...a
-})));
+}, signal)));
 server.registerTool("tts", {
 	description: TTS_DESCRIPTION,
 	inputSchema: ttsShape
-}, async (a) => reply(await request({
+}, async (a, { signal }) => reply(await request({
 	kind: "tts",
 	who,
 	...a
-})));
+}, signal)));
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await server.connect(new StdioServerTransport());
 export { server };

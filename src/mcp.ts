@@ -11,14 +11,14 @@ export const server = new McpServer({ name: 'stts-mcp', version: '1.0.0' });
 const who = process.env['STTS_WHO'] === 'agent' ? 'agent' : 'session';
 const reply = (text: string) => ({ content: [{ type: 'text' as const, text }] });
 
-server.registerTool('stt', { description: STT_DESCRIPTION, inputSchema: sttShape }, async (a) =>
+server.registerTool('stt', { description: STT_DESCRIPTION, inputSchema: sttShape }, async (a, { signal }) =>
   // nosemgrep: mcp-ssrf-typescript -- args go in the JSON body to the fixed 127.0.0.1 daemon URL
-  reply(await request({ kind: 'stt', who, ...a })),
+  reply(await request({ kind: 'stt', who, ...a }, signal)),
 );
 
-server.registerTool('tts', { description: TTS_DESCRIPTION, inputSchema: ttsShape }, async (a) =>
+server.registerTool('tts', { description: TTS_DESCRIPTION, inputSchema: ttsShape }, async (a, { signal }) =>
   // nosemgrep: mcp-ssrf-typescript -- args go in the JSON body to the fixed 127.0.0.1 daemon URL
-  reply(await request({ kind: 'tts', who, ...a })),
+  reply(await request({ kind: 'tts', who, ...a }, signal)),
 );
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

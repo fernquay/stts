@@ -19047,23 +19047,25 @@ function send() {
 		});
 	}
 }
-function occupy(id, body, ms) {
+function occupy(id, body, ms, caller) {
 	if (isListen(body)) keepCarry = false;
 	const result = new Promise((resolve) => {
+		const expire = () => {
+			if (slot?.id !== id) return;
+			if (isListen(body)) {
+				release("timeout");
+				keepCarry = true;
+				turns.send({ type: "continues" });
+				settle(200, LISTEN_CONTINUES);
+			} else settle(200, readNotes.spoken);
+		};
 		slot = {
 			id,
 			body,
-			timer: setTimeout(() => {
-				if (slot?.id !== id) return;
-				if (isListen(body)) {
-					release("timeout");
-					keepCarry = true;
-					turns.send({ type: "continues" });
-					settle(200, LISTEN_CONTINUES);
-				} else settle(200, readNotes.spoken);
-			}, Math.max(0, ms)),
+			timer: setTimeout(expire, Math.max(0, ms)),
 			done: resolve
 		};
+		caller.addEventListener("abort", expire, { once: true });
 	});
 	if (held && isListen(body)) {
 		const h = held;
@@ -19404,13 +19406,14 @@ app.post("/request", async (c) => {
 	const t0 = Date.now();
 	const left = () => budgetMs() - (Date.now() - t0);
 	const out = (r) => c.text(r.text, r.status);
-	if (!byRef) return out(await occupy(id, body, budgetMs()));
+	const caller = c.req.raw.signal;
+	if (!byRef) return out(await occupy(id, body, budgetMs(), caller));
 	const n = parts.length;
 	const where = body.file ? "the same file" : "the same url";
 	const first = (body.part ?? 1) - 1;
 	let i = first;
 	for (; i < n; i++) {
-		if (i > first && Date.now() - t0 > budgetMs() / 2) break;
+		if (caller.aborted || i > first && Date.now() - t0 > budgetMs() / 2) break;
 		if (seq !== id) return c.text(SUPERSEDED, 504);
 		if (stopBetween === id) {
 			stopBetween = 0;
@@ -19427,19 +19430,19 @@ app.post("/request", async (c) => {
 			close: body.close === true && body.listen !== true && last,
 			...body.rate === void 0 ? {} : { rate: body.rate },
 			...body.volume === void 0 ? {} : { volume: body.volume }
-		}, left());
+		}, left(), caller);
 		if (r.status !== 200 || r.text === "__STTS_CONVERSATION_ENDED__" || TURN_PREFIX.test(r.text)) return out(r);
 		if (r.text.startsWith("__STTS_STOPPED__")) return c.text(`${r.text} ${readNotes.stopped(i + 1, n, where)}`);
 	}
 	if (i < n) return c.text(readNotes.outOfTime(first + 1, i, n, where));
 	const note = readNotes.end(n);
-	if (body.listen !== true) return c.text(note);
+	if (body.listen !== true || caller.aborted) return c.text(note);
 	if (seq !== id) return c.text(SUPERSEDED, 504);
 	const heard = await occupy(id, {
 		kind: "stt",
 		who: body.who,
 		...body.idleSec === void 0 ? {} : { idleSec: body.idleSec }
-	}, left());
+	}, left(), caller);
 	if (heard.status !== 200 || SENTINELS.includes(heard.text)) return out(heard);
 	return c.text(`${heard.text}\n\n${note}`);
 });

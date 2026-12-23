@@ -84,12 +84,12 @@ export async function ensureDaemon(): Promise<void> {
   throw new Error('stts daemon did not start');
 }
 
-async function post(body: RequestBody): Promise<string> {
+async function post(body: RequestBody, cancelled: AbortSignal): Promise<string> {
   const res = await fetch(`${daemonUrl()}/request`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(budgetMs() + 5000),
+    signal: AbortSignal.any([cancelled, AbortSignal.timeout(budgetMs() + 5000)]),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(text);
@@ -99,13 +99,13 @@ async function post(body: RequestBody): Promise<string> {
 // Contract: 200 is the reply text; any other status throws its body text, which the MCP
 // server turns into the tool error.
 // On ECONNRESET, ECONNREFUSED or EPIPE the daemon is respawned and the request sent once more.
-export async function request(body: RequestBody): Promise<string> {
+export async function request(body: RequestBody, cancelled: AbortSignal): Promise<string> {
   await ensureDaemon();
   try {
-    return await post(body);
+    return await post(body, cancelled);
   } catch (e) {
     if (!daemonGone(e)) throw e;
     await ensureDaemon();
-    return await post(body);
+    return await post(body, cancelled);
   }
 }

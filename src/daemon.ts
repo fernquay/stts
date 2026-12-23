@@ -441,22 +441,22 @@ function send(): void {
 }
 
 // One page round trip in the slot, bounded by ms.
-function occupy(id: number, body: RequestBody, ms: number): Promise<Reply> {
+function occupy(id: number, body: RequestBody, ms: number, caller: AbortSignal): Promise<Reply> {
   if (isListen(body)) keepCarry = false;
   const result = new Promise<Reply>((resolve) => {
-    const timer = setTimeout(
-      () => {
-        if (slot?.id !== id) return;
-        if (isListen(body)) {
-          release('timeout');
-          keepCarry = true;
-          turns.send({ type: 'continues' });
-          settle(200, LISTEN_CONTINUES);
-        } else settle(200, readNotes.spoken);
-      },
-      Math.max(0, ms),
-    );
-    slot = { id, body, timer, done: resolve };
+    // Out of time, or the caller hung up (an MCP client's own tool timeout): a turn settled into a
+    // call nobody reads is lost, so the call ends here and his words wait for the next listen.
+    const expire = (): void => {
+      if (slot?.id !== id) return;
+      if (isListen(body)) {
+        release('timeout');
+        keepCarry = true;
+        turns.send({ type: 'continues' });
+        settle(200, LISTEN_CONTINUES);
+      } else settle(200, readNotes.spoken);
+    };
+    slot = { id, body, timer: setTimeout(expire, Math.max(0, ms)), done: resolve };
+    caller.addEventListener('abort', expire, { once: true });
   });
   if (held && isListen(body)) {
     const h = held;
@@ -888,7 +888,8 @@ app.post('/request', async (c) => {
   const left = (): number => budgetMs() - (Date.now() - t0);
   const out = (r: Reply) => c.text(r.text, r.status);
 
-  if (!byRef) return out(await occupy(id, body, budgetMs()));
+  const caller = c.req.raw.signal;
+  if (!byRef) return out(await occupy(id, body, budgetMs(), caller));
 
   // Read-aloud: part by part, no new part after half the budget, then the listen.
   const n = parts.length;
@@ -896,7 +897,7 @@ app.post('/request', async (c) => {
   const first = (body.part ?? 1) - 1;
   let i = first;
   for (; i < n; i++) {
-    if (i > first && Date.now() - t0 > budgetMs() / 2) break;
+    if (caller.aborted || (i > first && Date.now() - t0 > budgetMs() / 2)) break;
     if (seq !== id) return c.text(SUPERSEDED, 504);
     // Stop pressed in the gap between two parts (no slot open): the reading stops here (e2e flake
     // 2026-10-30: the Stop was dropped and the whole file was read on).
@@ -916,19 +917,20 @@ app.post('/request', async (c) => {
       ...(body.rate === undefined ? {} : { rate: body.rate }),
       ...(body.volume === undefined ? {} : { volume: body.volume }),
     };
-    const r = await occupy(id, partBody, left());
+    const r = await occupy(id, partBody, left(), caller);
     // A barge turn ends the reading: the agent answers it, then carries on from the cut-off part.
     if (r.status !== 200 || r.text === CONVERSATION_ENDED || TURN_PREFIX.test(r.text)) return out(r);
     if (r.text.startsWith(STOPPED)) return c.text(`${r.text} ${readNotes.stopped(i + 1, n, where)}`);
   }
   if (i < n) return c.text(readNotes.outOfTime(first + 1, i, n, where));
   const note = readNotes.end(n);
-  if (body.listen !== true) return c.text(note);
+  if (body.listen !== true || caller.aborted) return c.text(note);
   if (seq !== id) return c.text(SUPERSEDED, 504);
   const heard = await occupy(
     id,
     { kind: 'stt', who: body.who, ...(body.idleSec === undefined ? {} : { idleSec: body.idleSec }) },
     left(),
+    caller,
   );
   if (heard.status !== 200 || (SENTINELS as readonly string[]).includes(heard.text)) return out(heard);
   return c.text(`${heard.text}\n\n${note}`);
