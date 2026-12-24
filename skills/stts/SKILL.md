@@ -3,7 +3,7 @@ name: stts
 description: User speaks the prompt, which is sent to the Model, the received response is spoken/read aloud in a loop.
 ---
 
-Call the stts:stt MCP tool once and look at what comes back. Each kind of answer gets its own move:
+Call the stts:stt MCP tool once, with start set to true (it discards an End no call received yet; no later call sets it), and look at what comes back. Each kind of answer gets its own move:
 
 - `__STTS_LISTEN_CONTINUES__` exactly: the listen ran into the tool-call time limit, most likely because the user is still talking. Nothing is lost. Call stt again straight away, saying nothing, and you get all of it.
 - `__STTS_CONVERSATION_ENDED__` exactly: the user pressed End conversation. Say nothing, call no tool, stop.
