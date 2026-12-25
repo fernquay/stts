@@ -1,7 +1,7 @@
 {
   "$comment": "Pinned parts that scripts/install.mjs fetches (stts spec 009, 014). Renovate bumps the package version (renovate.json); a voice change updates its source, files and SHA256 together.",
   "python": {
-    "piper-tts[http]": "1.8.0"
+    "piper-tts[http]": "1.9.0"
   },
   "voice": {
     "dir": "piper",
