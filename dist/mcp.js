@@ -12,12 +12,14 @@ var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
 var __copyProps = (to, from, except, desc) => {
-	if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames(from), i = 0, n = keys.length, key; i < n; i++) {
-		key = keys[i];
-		if (!__hasOwnProp.call(to, key) && key !== except) __defProp(to, key, {
-			get: ((k) => from[k]).bind(null, key),
-			enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-		});
+	if (from && typeof from === "object" || typeof from === "function") {
+		for (let key of __getOwnPropNames(from)) if (!__hasOwnProp.call(to, key) && key !== except) {
+			desc = __getOwnPropDesc(from, key);
+			__defProp(to, key, {
+				get: desc && desc.get && !desc.configurable ? desc.get : () => from[key],
+				enumerable: !desc || desc.enumerable
+			});
+		}
 	}
 	return to;
 };
@@ -4140,13 +4142,12 @@ function newError(Definition) {
 }
 /* @__NO_SIDE_EFFECTS__ */
 function $constructor(name, initializer, proto, params) {
-	const zodProto = {};
 	function Internals(def) {
 		this.def = def;
 		this.constr = _;
 		this.traits = /* @__PURE__ */ new Set();
 	}
-	Internals.prototype = zodProto;
+	Internals.prototype = {};
 	const protoMembers = proto;
 	const initialized = protoMembers && /* @__PURE__ */ new WeakSet();
 	function init(inst, def) {
@@ -7693,7 +7694,7 @@ function finalize(ctx, schema) {
 	if (ctx.target === "draft-2020-12") result.$schema = "https://json-schema.org/draft/2020-12/schema";
 	else if (ctx.target === "draft-07") result.$schema = "http://json-schema.org/draft-07/schema#";
 	else if (ctx.target === "draft-04") result.$schema = "http://json-schema.org/draft-04/schema#";
-	else if (ctx.target === "openapi-3.0") {}
+	else ctx.target;
 	if (ctx.external?.uri) {
 		const id = ctx.external.registry.get(schema)?.id;
 		if (!id) throw new Error("Schema is missing an `id` property");
@@ -9597,6 +9598,50 @@ function datetime(params) {
 	return /* @__PURE__ */ _isoDateTime(ZodISODateTime, params);
 }
 // node_modules/@modelcontextprotocol/sdk/dist/esm/types.js
+const MAX_ISSUES = 10;
+function limitIssues(schema) {
+	let count = 0;
+	let limited;
+	function build() {
+		const def = schema._zod.def;
+		const item = def.type === "array" ? def.element : def.valueType;
+		const counted = clone(item);
+		counted._zod.run = (payload, ctx) => {
+			if (count >= MAX_ISSUES) return payload;
+			const result = item._zod.run(payload, ctx);
+			count += result.issues.length;
+			return result;
+		};
+		return clone(schema, {
+			...def,
+			[def.type === "array" ? "element" : "valueType"]: counted
+		});
+	}
+	schema._zod.run = (payload, ctx) => {
+		const outer = count;
+		count = 0;
+		try {
+			const result = (limited ?? (limited = build()))._zod.run(payload, ctx);
+			if (count >= MAX_ISSUES) {
+				if (result.issues.length === 0) result.issues.push({
+					code: "custom",
+					input: payload.value
+				});
+				for (const issue of result.issues) Object.assign(issue, { continue: false });
+			}
+			return result;
+		} finally {
+			count = outer;
+		}
+	};
+	return schema;
+}
+function arrayOf(item) {
+	return limitIssues(array(item));
+}
+function recordOf(value) {
+	return limitIssues(record(string(), value));
+}
 const LATEST_PROTOCOL_VERSION = "2025-11-25";
 const SUPPORTED_PROTOCOL_VERSIONS = [
 	LATEST_PROTOCOL_VERSION,
@@ -9824,7 +9869,7 @@ const IconsSchema = object({
 * - `image/svg+xml` - SVG images (scalable but requires security precautions)
 * - `image/webp` - WebP images (modern, efficient format)
 */
-icons: array(object({
+icons: arrayOf(object({
 	/**
 	* URL or data URI for the icon.
 	*/
@@ -9839,7 +9884,7 @@ icons: array(object({
 	*
 	* If not provided, the client should assume that the icon can be used at any size.
 	*/
-	sizes: array(string()).optional(),
+	sizes: arrayOf(string()).optional(),
 	/**
 	* Optional specifier for the theme this icon is designed for. `light` indicates
 	* the icon is designed to be used with a light background, and `dark` indicates
@@ -9893,7 +9938,7 @@ const ElicitationCapabilitySchema = preprocess((value) => {
 }, intersection(object({
 	form: intersection(object({ applyDefaults: boolean().optional() }), record(string(), unknown())).optional(),
 	url: AssertObjectSchema.optional()
-}), record(string(), unknown()).optional()));
+}), record(string(), unknown()).overwrite(({ form: _form, ...rest }) => rest).optional()));
 /**
 * Task capabilities for clients, indicating which request types support task creation.
 */
@@ -9948,7 +9993,7 @@ const ClientCapabilitiesSchema = object({
 	/**
 	* Experimental, non-standard capabilities that the client supports.
 	*/
-	experimental: record(string(), AssertObjectSchema).optional(),
+	experimental: recordOf(AssertObjectSchema).optional(),
 	/**
 	* Present if the client supports sampling from an LLM.
 	*/
@@ -9982,7 +10027,7 @@ listChanged: boolean().optional() }).optional(),
 	/**
 	* Extensions that the client supports. Keys are extension identifiers (vendor-prefix/extension-name).
 	*/
-	extensions: record(string(), AssertObjectSchema).optional()
+	extensions: recordOf(AssertObjectSchema).optional()
 });
 const InitializeRequestParamsSchema = BaseRequestParamsSchema.extend({
 	/**
@@ -10006,7 +10051,7 @@ const ServerCapabilitiesSchema = object({
 	/**
 	* Experimental, non-standard capabilities that the server supports.
 	*/
-	experimental: record(string(), AssertObjectSchema).optional(),
+	experimental: recordOf(AssertObjectSchema).optional(),
 	/**
 	* Present if the server supports sending log messages to the client.
 	*/
@@ -10051,7 +10096,7 @@ listChanged: boolean().optional() }).optional(),
 	/**
 	* Extensions that the server supports. Keys are extension identifiers (vendor-prefix/extension-name).
 	*/
-	extensions: record(string(), AssertObjectSchema).optional()
+	extensions: recordOf(AssertObjectSchema).optional()
 });
 /**
 * After receiving an initialize request from the client, the server sends this response.
@@ -10204,7 +10249,7 @@ const ListTasksRequestSchema = PaginatedRequestSchema.extend({ method: literal("
 /**
 * The response to a tasks/list request.
 */
-const ListTasksResultSchema = PaginatedResultSchema.extend({ tasks: array(TaskSchema) });
+const ListTasksResultSchema = PaginatedResultSchema.extend({ tasks: arrayOf(TaskSchema) });
 /**
 * A request to cancel a specific task.
 */
@@ -10268,7 +10313,7 @@ const AnnotationsSchema = object({
 	/**
 	* Intended audience(s) for the resource.
 	*/
-	audience: array(RoleSchema).optional(),
+	audience: arrayOf(RoleSchema).optional(),
 	/**
 	* Importance hint for the resource, from 0 (least) to 1 (most).
 	*/
@@ -10351,7 +10396,7 @@ const ListResourcesRequestSchema = PaginatedRequestSchema.extend({ method: liter
 /**
 * The server's response to a resources/list request from the client.
 */
-const ListResourcesResultSchema = PaginatedResultSchema.extend({ resources: array(ResourceSchema) });
+const ListResourcesResultSchema = PaginatedResultSchema.extend({ resources: arrayOf(ResourceSchema) });
 /**
 * Sent from the client to request a list of resource templates the server has.
 */
@@ -10359,7 +10404,7 @@ const ListResourceTemplatesRequestSchema = PaginatedRequestSchema.extend({ metho
 /**
 * The server's response to a resources/templates/list request from the client.
 */
-const ListResourceTemplatesResultSchema = PaginatedResultSchema.extend({ resourceTemplates: array(ResourceTemplateSchema) });
+const ListResourceTemplatesResultSchema = PaginatedResultSchema.extend({ resourceTemplates: arrayOf(ResourceTemplateSchema) });
 const ResourceRequestParamsSchema = BaseRequestParamsSchema.extend({ 
 /**
 * The URI of the resource to read. The URI can use any protocol; it is up to the server how to interpret it.
@@ -10381,7 +10426,7 @@ const ReadResourceRequestSchema = RequestSchema.extend({
 /**
 * The server's response to a resources/read request from the client.
 */
-const ReadResourceResultSchema = ResultSchema.extend({ contents: array(union([TextResourceContentsSchema, BlobResourceContentsSchema])) });
+const ReadResourceResultSchema = ResultSchema.extend({ contents: arrayOf(union([TextResourceContentsSchema, BlobResourceContentsSchema])) });
 /**
 * An optional notification from the server to the client, informing it that the list of resources it can read from has changed. This may be issued by servers without any previous subscription from the client.
 */
@@ -10450,7 +10495,7 @@ const PromptSchema = object({
 	/**
 	* A list of arguments to use for templating the prompt.
 	*/
-	arguments: optional(array(PromptArgumentSchema)),
+	arguments: optional(arrayOf(PromptArgumentSchema)),
 	/**
 	* See [MCP specification](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/47339c03c143bb4ec01a26e721a1b8fe66634ebe/docs/specification/draft/basic/index.mdx#general-fields)
 	* for notes on _meta usage.
@@ -10464,7 +10509,7 @@ const ListPromptsRequestSchema = PaginatedRequestSchema.extend({ method: literal
 /**
 * The server's response to a prompts/list request from the client.
 */
-const ListPromptsResultSchema = PaginatedResultSchema.extend({ prompts: array(PromptSchema) });
+const ListPromptsResultSchema = PaginatedResultSchema.extend({ prompts: arrayOf(PromptSchema) });
 /**
 * Parameters for a `prompts/get` request.
 */
@@ -10476,7 +10521,7 @@ const GetPromptRequestParamsSchema = BaseRequestParamsSchema.extend({
 	/**
 	* Arguments to use for templating the prompt.
 	*/
-	arguments: record(string(), string()).optional()
+	arguments: recordOf(string()).optional()
 });
 /**
 * Used by the client to get a prompt provided by the server.
@@ -10618,7 +10663,7 @@ const GetPromptResultSchema = ResultSchema.extend({
 	* An optional description for the prompt.
 	*/
 	description: string().optional(),
-	messages: array(PromptMessageSchema)
+	messages: arrayOf(PromptMessageSchema)
 });
 /**
 * An optional notification from the server to the client, informing it that the list of prompts it offers has changed. This may be issued by servers without any previous subscription from the client.
@@ -10709,8 +10754,8 @@ const ToolSchema = object({
 	*/
 	inputSchema: object({
 		type: literal("object"),
-		properties: record(string(), AssertObjectSchema).optional(),
-		required: array(string()).optional()
+		properties: recordOf(AssertObjectSchema).optional(),
+		required: arrayOf(string()).optional()
 	}).catchall(unknown()),
 	/**
 	* An optional JSON Schema 2020-12 object defining the structure of the tool's output
@@ -10719,8 +10764,8 @@ const ToolSchema = object({
 	*/
 	outputSchema: object({
 		type: literal("object"),
-		properties: record(string(), AssertObjectSchema).optional(),
-		required: array(string()).optional()
+		properties: recordOf(AssertObjectSchema).optional(),
+		required: arrayOf(string()).optional()
 	}).catchall(unknown()).optional(),
 	/**
 	* Optional additional tool information.
@@ -10743,7 +10788,7 @@ const ListToolsRequestSchema = PaginatedRequestSchema.extend({ method: literal("
 /**
 * The server's response to a tools/list request from the client.
 */
-const ListToolsResultSchema = PaginatedResultSchema.extend({ tools: array(ToolSchema) });
+const ListToolsResultSchema = PaginatedResultSchema.extend({ tools: arrayOf(ToolSchema) });
 /**
 * The server's response to a tool call.
 */
@@ -10754,7 +10799,7 @@ const CallToolResultSchema = ResultSchema.extend({
 	* If the Tool does not define an outputSchema, this field MUST be present in the result.
 	* For backwards compatibility, this field is always present, but it may be empty.
 	*/
-	content: array(ContentBlockSchema).default([]),
+	content: arrayOf(ContentBlockSchema).default([]),
 	/**
 	* An object containing structured tool output.
 	*
@@ -10884,7 +10929,7 @@ const ModelPreferencesSchema = object({
 	/**
 	* Optional hints to use for model selection.
 	*/
-	hints: array(object({ 
+	hints: arrayOf(object({ 
 	/**
 	* A hint for a model name.
 	*/
@@ -10924,7 +10969,7 @@ mode: _enum([
 const ToolResultContentSchema = object({
 	type: literal("tool_result"),
 	toolUseId: string().describe("The unique identifier for the corresponding tool call."),
-	content: array(ContentBlockSchema).default([]),
+	content: arrayOf(ContentBlockSchema).default([]),
 	structuredContent: object({}).loose().optional(),
 	isError: boolean().optional(),
 	/**
@@ -10958,7 +11003,7 @@ const SamplingMessageContentBlockSchema = discriminatedUnion("type", [
 */
 const SamplingMessageSchema = object({
 	role: RoleSchema,
-	content: union([SamplingMessageContentBlockSchema, array(SamplingMessageContentBlockSchema)]),
+	content: union([SamplingMessageContentBlockSchema, arrayOf(SamplingMessageContentBlockSchema)]),
 	/**
 	* See [MCP specification](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/47339c03c143bb4ec01a26e721a1b8fe66634ebe/docs/specification/draft/basic/index.mdx#general-fields)
 	* for notes on _meta usage.
@@ -10969,7 +11014,7 @@ const SamplingMessageSchema = object({
 * Parameters for a `sampling/createMessage` request.
 */
 const CreateMessageRequestParamsSchema = TaskAugmentedRequestParamsSchema.extend({
-	messages: array(SamplingMessageSchema),
+	messages: arrayOf(SamplingMessageSchema),
 	/**
 	* The server's preferences for which model to select. The client MAY modify or omit this request.
 	*/
@@ -10997,7 +11042,7 @@ const CreateMessageRequestParamsSchema = TaskAugmentedRequestParamsSchema.extend
 	* The client MAY choose to sample fewer tokens than the requested maximum.
 	*/
 	maxTokens: number().int(),
-	stopSequences: array(string()).optional(),
+	stopSequences: arrayOf(string()).optional(),
 	/**
 	* Optional metadata to pass through to the LLM provider. The format of this metadata is provider-specific.
 	*/
@@ -11006,7 +11051,7 @@ const CreateMessageRequestParamsSchema = TaskAugmentedRequestParamsSchema.extend
 	* Tools that the model may use during generation.
 	* The client MUST return an error if this field is provided but ClientCapabilities.sampling.tools is not declared.
 	*/
-	tools: array(ToolSchema).optional(),
+	tools: arrayOf(ToolSchema).optional(),
 	/**
 	* Controls how the model uses tools.
 	* The client MUST return an error if this field is provided but ClientCapabilities.sampling.tools is not declared.
@@ -11082,7 +11127,7 @@ const CreateMessageResultWithToolsSchema = ResultSchema.extend({
 	/**
 	* Response content. May be a single block or array. May include ToolUseContent if stopReason is "toolUse".
 	*/
-	content: union([SamplingMessageContentBlockSchema, array(SamplingMessageContentBlockSchema)])
+	content: union([SamplingMessageContentBlockSchema, arrayOf(SamplingMessageContentBlockSchema)])
 });
 /**
 * Primitive schema definition for boolean fields.
@@ -11128,7 +11173,7 @@ const UntitledSingleSelectEnumSchemaSchema = object({
 	type: literal("string"),
 	title: string().optional(),
 	description: string().optional(),
-	enum: array(string()),
+	enum: arrayOf(string()),
 	default: string().optional()
 });
 /**
@@ -11138,7 +11183,7 @@ const TitledSingleSelectEnumSchemaSchema = object({
 	type: literal("string"),
 	title: string().optional(),
 	description: string().optional(),
-	oneOf: array(object({
+	oneOf: arrayOf(object({
 		const: string(),
 		title: string()
 	})),
@@ -11153,8 +11198,8 @@ const PrimitiveSchemaDefinitionSchema = union([
 			type: literal("string"),
 			title: string().optional(),
 			description: string().optional(),
-			enum: array(string()),
-			enumNames: array(string()).optional(),
+			enum: arrayOf(string()),
+			enumNames: arrayOf(string()).optional(),
 			default: string().optional()
 		}),
 		union([UntitledSingleSelectEnumSchemaSchema, TitledSingleSelectEnumSchemaSchema]),
@@ -11166,20 +11211,20 @@ const PrimitiveSchemaDefinitionSchema = union([
 			maxItems: number().optional(),
 			items: object({
 				type: literal("string"),
-				enum: array(string())
+				enum: arrayOf(string())
 			}),
-			default: array(string()).optional()
+			default: arrayOf(string()).optional()
 		}), object({
 			type: literal("array"),
 			title: string().optional(),
 			description: string().optional(),
 			minItems: number().optional(),
 			maxItems: number().optional(),
-			items: object({ anyOf: array(object({
+			items: object({ anyOf: arrayOf(object({
 				const: string(),
 				title: string()
 			})) }),
-			default: array(string()).optional()
+			default: arrayOf(string()).optional()
 		})])
 	]),
 	BooleanSchemaSchema,
@@ -11206,8 +11251,8 @@ const ElicitRequestParamsSchema = union([TaskAugmentedRequestParamsSchema.extend
 	*/
 	requestedSchema: object({
 		type: literal("object"),
-		properties: record(string(), PrimitiveSchemaDefinitionSchema),
-		required: array(string()).optional()
+		properties: recordOf(PrimitiveSchemaDefinitionSchema),
+		required: arrayOf(string()).optional()
 	})
 }), TaskAugmentedRequestParamsSchema.extend({
 	/**
@@ -11277,11 +11322,11 @@ const ElicitResultSchema = ResultSchema.extend({
 	* Per MCP spec, content is "typically omitted" for decline/cancel actions.
 	* We normalize null to undefined for leniency while maintaining type compatibility.
 	*/
-	content: preprocess((val) => val === null ? void 0 : val, record(string(), union([
+	content: preprocess((val) => val === null ? void 0 : val, recordOf(union([
 		string(),
 		number(),
 		boolean(),
-		array(string())
+		arrayOf(string())
 	])).optional())
 });
 /**
@@ -11326,7 +11371,7 @@ const CompleteRequestParamsSchema = BaseRequestParamsSchema.extend({
 	/**
 	* Previously-resolved variables in a URI template or prompt.
 	*/
-arguments: record(string(), string()).optional() }).optional()
+arguments: recordOf(string()).optional() }).optional()
 });
 /**
 * A request from the client to the server, to ask for completion options.
@@ -11348,7 +11393,7 @@ const CompleteResultSchema = ResultSchema.extend({ completion: looseObject({
 	/**
 	* An array of completion values. Must not exceed 100 items.
 	*/
-	values: array(string()).max(100),
+	values: limitIssues(array(string()).max(100)),
 	/**
 	* The total number of completion options available. This can exceed the number of values actually sent in the response.
 	*/
@@ -11386,7 +11431,7 @@ const ListRootsRequestSchema = RequestSchema.extend({
 /**
 * The client's response to a roots/list request from the server.
 */
-const ListRootsResultSchema = ResultSchema.extend({ roots: array(RootSchema) });
+const ListRootsResultSchema = ResultSchema.extend({ roots: arrayOf(RootSchema) });
 /**
 * A notification from the client to the server, informing it that the list of roots has changed.
 */
@@ -19175,7 +19220,11 @@ var require_if = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	const codegen_1 = require_codegen();
 	const util_1 = require_util();
-	const def = {
+	function hasSchema(it, keyword) {
+		const schema = it.schema[keyword];
+		return schema !== void 0 && !(0, util_1.alwaysValidSchema)(it, schema);
+	}
+	exports.default = {
 		keyword: "if",
 		schemaType: ["object", "boolean"],
 		trackErrors: true,
@@ -19220,11 +19269,6 @@ var require_if = /* @__PURE__ */ __commonJSMin(((exports) => {
 			}
 		}
 	};
-	function hasSchema(it, keyword) {
-		const schema = it.schema[keyword];
-		return schema !== void 0 && !(0, util_1.alwaysValidSchema)(it, schema);
-	}
-	exports.default = def;
 }));
 // node_modules/ajv/dist/vocabularies/applicator/thenElse.js
 var require_thenElse = /* @__PURE__ */ __commonJSMin(((exports) => {
@@ -20988,21 +21032,11 @@ var McpServer = class {
 				...extra,
 				taskStore: extra.taskStore
 			};
-			if (tool.inputSchema) {
-				const typedHandler = handler;
-				return await Promise.resolve(typedHandler.createTask(args, taskExtra));
-			} else {
-				const typedHandler = handler;
-				return await Promise.resolve(typedHandler.createTask(taskExtra));
-			}
+			if (tool.inputSchema) return await Promise.resolve(handler.createTask(args, taskExtra));
+			else return await Promise.resolve(handler.createTask(taskExtra));
 		}
-		if (tool.inputSchema) {
-			const typedHandler = handler;
-			return await Promise.resolve(typedHandler(args, extra));
-		} else {
-			const typedHandler = handler;
-			return await Promise.resolve(typedHandler(extra));
-		}
+		if (tool.inputSchema) return await Promise.resolve(handler(args, extra));
+		else return await Promise.resolve(handler(extra));
 	}
 	/**
 	* Handles automatic task polling for tools with taskSupport 'optional'.

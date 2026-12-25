@@ -35,12 +35,14 @@ var __exportAll = (all, flags) => {
 	return flags & 2 ? target : Object.preventExtensions(target);
 };
 var __copyProps = (to, from, except, desc) => {
-	if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames(from), i = 0, n = keys.length, key; i < n; i++) {
-		key = keys[i];
-		if (!__hasOwnProp.call(to, key) && key !== except) __defProp(to, key, {
-			get: ((k) => from[k]).bind(null, key),
-			enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-		});
+	if (from && typeof from === "object" || typeof from === "function") {
+		for (let key of __getOwnPropNames(from)) if (!__hasOwnProp.call(to, key) && key !== except) {
+			desc = __getOwnPropDesc(from, key);
+			__defProp(to, key, {
+				get: desc && desc.get && !desc.configurable ? desc.get : () => from[key],
+				enumerable: !desc || desc.enumerable
+			});
+		}
 	}
 	return to;
 };
@@ -230,19 +232,20 @@ const newHeadersFromIncoming = (incoming) => globalThis.Headers === GlobalHeader
 const reValidRequestUrl = /^\/[!#$&-;=?-\[\]_a-z~]*$/;
 const reDotSegment = /\/\.\.?(?:[/?#]|$)/;
 const reValidHost = /^[a-z0-9._-]+(?::(?:[1-5]\d{3,4}|[6-9]\d{3}))?$/;
+const reEncodedDotSegment = /\/(?:%2e(?:\.|%2e)?|\.%2e)(?=[/?#]|$)/i;
 const validateRequestTarget$1 = (target) => {
+	const query = target.indexOf("?");
 	const backslash = target.indexOf("\\");
-	if (backslash !== -1) {
-		const query = target.indexOf("?");
-		if (query === -1 || backslash < query) throw new RequestError("Backslash in request path");
-	}
+	if (backslash !== -1 && (query === -1 || backslash < query)) throw new RequestError("Backslash in request path");
+	const path = query === -1 ? target : target.slice(0, query);
+	if (path.includes("%") && reEncodedDotSegment.test(path)) throw new RequestError("Encoded dot segment in request path");
 };
 const buildUrl = (scheme, host, incomingUrl) => {
 	const url = `${scheme}://${host}${incomingUrl}`;
 	if (!reValidHost.test(host)) {
 		validateRequestTarget$1(incomingUrl);
 		const urlObj = new URL(url);
-		if (urlObj.hostname.length !== host.length && urlObj.hostname !== (host.includes(":") ? host.replace(/:\d+$/, "") : host).toLowerCase()) throw new RequestError("Invalid host header");
+		if (urlObj.hostname !== (host.includes(":") ? host.replace(/:\d+$/, "") : host).toLowerCase()) throw new RequestError("Invalid host header");
 		return urlObj.href;
 	} else if (incomingUrl.length === 0) return url + "/";
 	else {
@@ -376,6 +379,7 @@ const urlKey = Symbol("urlKey");
 const methodKey = Symbol("methodKey");
 const headersKey = Symbol("headersKey");
 const abortControllerKey = Symbol("abortControllerKey");
+const signalControllerKey = Symbol("signalControllerKey");
 const getAbortController = Symbol("getAbortController");
 const abortRequest = Symbol("abortRequest");
 const bodyBufferKey = Symbol("bodyBuffer");
@@ -555,8 +559,10 @@ const requestPrototype = {
 	},
 	[abortRequest](reason) {
 		if (this[abortReasonKey] === void 0) this[abortReasonKey] = reason;
-		const abortController = this[abortControllerKey];
-		if (abortController && !abortController.signal.aborted) abortController.abort(reason);
+		for (const key of [abortControllerKey, signalControllerKey]) {
+			const abortController = this[key];
+			if (abortController && !abortController.signal.aborted) abortController.abort(reason);
+		}
 	},
 	[getAbortController]() {
 		this[abortControllerKey] ||= new AbortController();
@@ -601,7 +607,9 @@ const requestPrototype = {
 	}
 };
 Object.defineProperty(requestPrototype, "signal", { get() {
-	return this[getAbortController]().signal;
+	const abortController = this[signalControllerKey] ||= new AbortController();
+	if (this[abortReasonKey] !== void 0 && !abortController.signal.aborted) abortController.abort(this[abortReasonKey]);
+	return abortController.signal;
 } });
 [
 	"cache",
@@ -724,7 +732,7 @@ var Response$1 = class Response$1 {
 			this.#init = #init in init ? init.#init : init;
 			headers = new Headers(init.headers);
 		} else this.#init = init;
-		if (body == null || typeof body === "string" || typeof body?.getReader !== "undefined" || body instanceof Blob || body instanceof Uint8Array) this[cacheKey] = [
+		if (body == null || typeof body === "string" || typeof body?.getReader !== "undefined" || body instanceof Blob && !body.type || body instanceof Uint8Array) this[cacheKey] = [
 			init?.status || 200,
 			body ?? null,
 			headers || init?.headers
@@ -952,8 +960,8 @@ const handleResponseError = (e, outgoing) => {
 		if (!outgoing.headersSent) {
 			if (outgoing instanceof ServerResponse) outgoing._contentLength = null;
 			outgoing.writeHead(500, { "Content-Type": "text/plain" });
+			outgoing.end("Internal Server Error");
 		}
-		outgoing.end(`Error: ${err.message}`);
 		outgoing.destroy(err);
 	}
 };
@@ -1129,7 +1137,7 @@ const getRequestListener = (fetchCallback, options = {}) => {
 				if (needsBodyCleanup && !incoming.readableEnded) outgoing.once("finish", () => {
 					if (!incoming.readableEnded) drainIncoming(incoming);
 				});
-				return responseViaCache(res, outgoing);
+				return await responseViaCache(res, outgoing);
 			}
 			ensureCloseHandler();
 		} catch (e) {
@@ -1178,23 +1186,25 @@ const rejectUpgradeRequest$1 = (socket, status, responseHeaders) => {
 	const responseLines = ["Connection: close", "Content-Length: 0"];
 	appendResponseHeaders(responseLines, responseHeaders);
 	socket.end(`HTTP/1.1 ${status.toString()} ${STATUS_CODES[status] ?? ""}\r\n${responseLines.join("\r\n")}\r\n\r
-`);
+`, () => socket.destroy());
 };
-const createUpgradeRequest = (request) => {
+const createUpgradeRequest = (request, signal) => {
 	const protocol = request.socket.encrypted ? "https" : "http";
 	const incomingUrl = request.url ?? "/";
 	let url;
-	if (incomingUrl[0] !== "/" && (incomingUrl.startsWith("http://") || incomingUrl.startsWith("https://"))) {
-		validateRequestTarget$1(incomingUrl);
-		url = new URL(incomingUrl).href;
-	} else url = buildUrl(protocol, request.headers.host ?? "localhost", incomingUrl);
-	const headers = new Headers();
-	for (const key in request.headers) {
-		const value = request.headers[key];
-		if (!value) continue;
-		headers.append(key, Array.isArray(value) ? value[0] : value);
+	try {
+		if (incomingUrl[0] !== "/" && (incomingUrl.startsWith("http://") || incomingUrl.startsWith("https://"))) {
+			validateRequestTarget$1(incomingUrl);
+			url = new URL(incomingUrl).href;
+		} else url = buildUrl(protocol, request.headers.host ?? "localhost", incomingUrl);
+	} catch (e) {
+		throw e instanceof RequestError ? e : new RequestError("Invalid URL", { cause: e });
 	}
-	return new Request(url, { headers });
+	const headers = newHeadersFromIncoming(request);
+	return new Request(url, {
+		headers,
+		signal
+	});
 };
 const setupWebSocket = (options) => {
 	const { server, fetchCallback, wss } = options;
@@ -1229,7 +1239,12 @@ const setupWebSocket = (options) => {
 			if (server.listenerCount("upgrade") === 1) rejectUpgradeRequest$1(socket, 400);
 			return;
 		}
-		const reclaimWaiterOnClose = () => rejectWaiter(request);
+		const abortController = new AbortController();
+		let handled = false;
+		const reclaimWaiterOnClose = () => {
+			rejectWaiter(request);
+			if (!handled) abortController.abort();
+		};
 		socket.once("close", reclaimWaiterOnClose);
 		const env = {
 			incoming: request,
@@ -1240,14 +1255,17 @@ const setupWebSocket = (options) => {
 		let status = 400;
 		let responseHeaders;
 		try {
-			const response = await fetchCallback(createUpgradeRequest(request), env);
+			const response = await fetchCallback(createUpgradeRequest(request, abortController.signal), env);
 			if (response instanceof Response) {
 				status = response.status;
 				responseHeaders = response.headers;
+				response.body?.cancel().catch(() => {});
 			}
 		} catch (error) {
 			if (server.listenerCount("upgrade") === 1) rejectUpgradeRequest$1(socket, error instanceof RequestError ? 400 : 500);
 			return;
+		} finally {
+			handled = true;
 		}
 		if (socket.destroyed) {
 			rejectWaiter(request);
@@ -1503,15 +1521,24 @@ const serveStatic = (options = { root: "" }) => {
 		if (c.req.method !== "GET" && c.req.method !== "HEAD") return next();
 		let filename;
 		if (optionPath) filename = optionPath;
-		else try {
-			filename = tryDecodeURI(c.req.path);
-			if (c.req.path.includes("%") && (!options.allowPercentInPath || filename !== c.req.path.replace(/%25/g, "%"))) throw new Error();
-			if (/(?:^|[\/\\])\.{1,2}(?:$|[\/\\])|[\/\\]{2,}|\\/.test(filename)) throw new Error();
-		} catch {
-			await options.onNotFound?.(c.req.path, c);
-			return next();
+		else {
+			try {
+				filename = tryDecodeURI(c.req.path);
+				if (c.req.path.includes("%") && (!options.allowPercentInPath || filename !== c.req.path.replace(/%25/g, "%"))) throw new Error();
+				if (/(?:^|[\/\\])\.{1,2}(?:$|[\/\\])|[\/\\]{2,}|\\/.test(filename)) throw new Error();
+			} catch {
+				await options.onNotFound?.(c.req.path, c);
+				return next();
+			}
+			if (options.rewriteRequestPath) {
+				filename = options.rewriteRequestPath(filename, c);
+				if (/(?:^|\/)\.\.(?:$|\/)|\\/.test(filename)) {
+					await options.onNotFound?.(c.req.path, c);
+					return next();
+				}
+			}
 		}
-		let path = join(root, !optionPath && options.rewriteRequestPath ? options.rewriteRequestPath(filename, c) : filename);
+		let path = join(root || (optionPath ? "" : "."), filename);
 		let stats = getStats(path);
 		if (stats && stats.isDirectory()) {
 			const indexFile = options.index ?? "index.html";
@@ -1538,17 +1565,20 @@ const serveStatic = (options = { root: "" }) => {
 				}
 			}
 		}
-		let result;
 		const size = stats.size;
 		const range = c.req.header("range") || "";
 		c.header("Last-Modified", stats.mtime.toUTCString());
 		if (c.req.method === "HEAD") {
 			c.header("Content-Length", size.toString());
 			c.status(200);
-			result = c.body(null);
+			await options.onFound?.(path, c);
+			return c.body(null);
 		} else if (!range) {
 			c.header("Content-Length", size.toString());
-			result = c.body(createStreamBody(createReadStream(path)), 200);
+			c.status(200);
+			await options.onFound?.(path, c);
+			if (size === 0) return c.body(null);
+			return c.body(createStreamBody(createReadStream(path, { end: size - 1 })));
 		} else {
 			c.header("Accept-Ranges", "bytes");
 			const resolvedRange = resolveByteRange(parseByteRange(range) ?? {
@@ -1557,21 +1587,22 @@ const serveStatic = (options = { root: "" }) => {
 			}, size);
 			if (!resolvedRange) {
 				c.header("Content-Range", `bytes */${size}`);
-				result = c.body(null, 416);
+				c.status(416);
+				await options.onFound?.(path, c);
+				return c.body(null);
 			} else {
 				const { start, end } = resolvedRange;
 				const chunkSize = end - start + 1;
-				const stream = createReadStream(path, {
-					start,
-					end
-				});
 				c.header("Content-Length", chunkSize.toString());
 				c.header("Content-Range", `bytes ${start}-${end}/${size}`);
-				result = c.body(createStreamBody(stream), 206);
+				c.status(206);
+				await options.onFound?.(path, c);
+				return c.body(createStreamBody(createReadStream(path, {
+					start,
+					end
+				})));
 			}
 		}
-		await options.onFound?.(path, c);
-		return result;
 	};
 };
 // node_modules/ws/lib/constants.js
@@ -2120,136 +2151,6 @@ var require_permessage_deflate = /* @__PURE__ */ __commonJSMin(((exports, module
 var require_validation = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const { isUtf8 } = __require("buffer");
 	const { hasBlob } = require_constants();
-	const tokenChars = [
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		1,
-		0,
-		1,
-		1,
-		1,
-		1,
-		1,
-		0,
-		0,
-		1,
-		1,
-		0,
-		1,
-		1,
-		0,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		0,
-		0,
-		0,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		1,
-		0,
-		1,
-		0,
-		1,
-		0
-	];
 	/**
 	* Checks if a status code is allowed in a close frame.
 	*
@@ -2299,7 +2200,136 @@ var require_validation = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		isBlob,
 		isValidStatusCode,
 		isValidUTF8: _isValidUTF8,
-		tokenChars
+		tokenChars: [
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			1,
+			0,
+			1,
+			1,
+			1,
+			1,
+			1,
+			0,
+			0,
+			1,
+			1,
+			0,
+			1,
+			1,
+			0,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			0,
+			0,
+			0,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			1,
+			0,
+			1,
+			0,
+			1,
+			0
+		]
 	};
 	/* istanbul ignore else */
 	if (isUtf8) module.exports.isValidUTF8 = function(buf) {
@@ -6719,7 +6749,7 @@ function darwin() {
 	const installations = [];
 	const customChromePath = resolveChromePath();
 	if (customChromePath) installations.push(customChromePath);
-	execSync(`${LSREGISTER} -dump | grep -i 'google chrome\\( canary\\)\\?\\.app' | awk '{\$1=""; print \$0}'`).toString().split(newLineRegex).forEach((inst) => {
+	execSync(`${LSREGISTER} -dump | grep -i 'google chrome\\( canary\\)\\?\\.app' | awk '{$1=""; print $0}'`).toString().split(newLineRegex).forEach((inst) => {
 		suffixes.forEach((suffix) => {
 			const execPath = path.join(inst.substring(0, inst.indexOf(".app") + 4).trim(), suffix);
 			if (canAccess(execPath) && installations.indexOf(execPath) === -1) installations.push(execPath);
@@ -7284,9 +7314,7 @@ var require_mode = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
 		var u = parseInt("100", 8);
 		var g = parseInt("010", 8);
-		var o = parseInt("001", 8);
-		var ug = u | g;
-		return mod & o || mod & g && gid === myGid || mod & u && uid === myUid || mod & ug && myUid === 0;
+		return mod & parseInt("001", 8) || mod & g && gid === myGid || mod & u && uid === myUid || mod & 72 && myUid === 0;
 	}
 }));
 // node_modules/isexe/index.js
@@ -7863,7 +7891,11 @@ const getPattern = (label, next) => {
 	if (match) {
 		const cacheKey = `${label}#${next}`;
 		if (!patternCache[cacheKey]) {
-			if (match[2]) patternCache[cacheKey] = next && next[0] !== ":" && next[0] !== "*" ? [
+			if (match[2]) patternCache[cacheKey] = next === "" ? [
+				cacheKey,
+				match[1],
+				new RegExp(`^(?:${match[2]})(?=/$)`)
+			] : next && next[0] !== ":" && next[0] !== "*" ? [
 				cacheKey,
 				match[1],
 				new RegExp(`^(?:${match[2]})(?=/${next})`)
@@ -9106,7 +9138,7 @@ var Hono$1 = class Hono {
 			if (res) return res;
 			await next();
 		};
-		this.#addRoute("ALL", mergePath(path, "*"), handler);
+		this.#addRoute("ALL", /(?:^|\/)\*$/.test(path) ? path : mergePath(path, "*"), handler);
 		return this;
 	}
 	#addRoute(method, path, handler, baseRoutePath) {
@@ -9602,7 +9634,7 @@ var Node = class Node {
 					if (typeof pattern === "string") {
 						if (pattern === "*" || part.startsWith(pattern.slice(0, -1))) {
 							this.#pushHandlerSets(handlerSets, child, method, node.#params);
-							if (pattern === "*") {
+							if (pattern === "*" && part !== "") {
 								child.#params = params;
 								tempNodes.push(child);
 							}
@@ -9692,8 +9724,8 @@ var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin
 	const autolinkTokens = new RegExp([
 		/\\\\/,
 		webAutolink,
-		/(?:^|\n) {0,3}(?<fence>`{3,}(?![^\n]*`)|~{3,})[^\n]*[\s\S]*?(?:\n {0,3}(?=\k<fence>)(?:`+|~+)[ \t]*\r?(?=\n|$)|$)/,
-		/(?<ticks>`+)(?!`)(?:[^`\n]|\n(?![ \t]*\r?\n)|`+(?!`))*?\k<ticks>(?!`)|`+/,
+		/(?:^|\n) {0,3}(?<fence>`{3,}(?!`)(?![^`\n]*`)|~{3,})[^\n]*[\s\S]*?(?:\n {0,3}(?=\k<fence>)(?:`+|~+)[ \t]*\r?(?=\n|$)|$)/,
+		/`+/,
 		/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)/,
 		/<(?:\/?[a-z][a-z0-9-]*(?=[\s/>])|![a-z])(?:[^"'>]|"[^"]*(?:"|$)|'[^']*(?:'|$))*>?/,
 		/[ \t]<=?(?=\s)|<[^>]*(?:>|$)/
@@ -9802,6 +9834,38 @@ var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin
 			codeLine = null;
 		}
 		const blank = scan.includes("\r\n") ? "\n\r\n" : "\n\n";
+		const blankLineEnd = /\n[ \t]*\r?\n/g;
+		let tickParaEnd = -1;
+		let ticksByLen = null;
+		function inlineCodeEnd(offset, runLen) {
+			if (offset >= tickParaEnd) {
+				blankLineEnd.lastIndex = offset;
+				const gap = blankLineEnd.exec(scan);
+				tickParaEnd = gap ? gap.index : scan.length;
+				ticksByLen = /* @__PURE__ */ new Map();
+				let p = scan.indexOf("`", offset);
+				while (p !== -1 && p < tickParaEnd) {
+					let end = p + 1;
+					while (end < tickParaEnd && scan.charCodeAt(end) === 96) end++;
+					const run = end - p;
+					let entry = ticksByLen.get(run);
+					if (!entry) {
+						entry = {
+							positions: [],
+							cursor: 0
+						};
+						ticksByLen.set(run, entry);
+					}
+					entry.positions.push(p);
+					p = scan.indexOf("`", end);
+				}
+			}
+			const entry = ticksByLen.get(runLen);
+			if (!entry) return -1;
+			const { positions } = entry;
+			while (entry.cursor < positions.length && positions[entry.cursor] <= offset) entry.cursor++;
+			return entry.cursor < positions.length ? positions[entry.cursor] + runLen : -1;
+		}
 		let cursor = 0;
 		while (cursor <= lastCandidate) {
 			contextStart.lastIndex = cursor;
@@ -9813,16 +9877,26 @@ var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin
 			do {
 				const token = autolinkTokens.exec(scan);
 				if (!token) return result + literal();
-				const [match, url, fence] = token;
+				let [match, url, fence] = token;
 				if (codeLine && !fence) {
 					const end = codeLine(token.index);
 					if (end >= 0) {
 						cursor = end;
 						break;
 					}
+				}
+				if (!fence && match[0] === "`") {
+					const closeEnd = inlineCodeEnd(token.index, match.length);
+					if (closeEnd >= 0) {
+						match = scan.slice(token.index, closeEnd);
+						autolinkTokens.lastIndex = closeEnd;
+					}
+				}
+				if (codeLine && !fence) {
 					if (/\n(?: {4}| {0,3}\t)/.test(match) && (/^<(?:\/?[a-z]|![a-z])/i.test(match) || codeLine(autolinkTokens.lastIndex - 1) >= 0)) {
 						scan = autolinkContext(beforeRules, text);
 						codeLine = null;
+						tickParaEnd = -1;
 						break;
 					}
 				}
@@ -9831,6 +9905,332 @@ var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin
 			} while (cursor <= event.index);
 		}
 		return result + literal();
+	}
+	function delimiterLookup(text, tokens, opening, closing) {
+		const known = /* @__PURE__ */ new Map();
+		return function(start) {
+			if (known.has(start)) return known.get(start);
+			const stack = [start];
+			tokens.lastIndex = start + 1;
+			let match;
+			while (match = tokens.exec(text)) {
+				const token = match[0];
+				if (token === opening) stack.push(match.index);
+				else if (token === closing) {
+					const at = stack.pop();
+					if (!stack.length) return match.index;
+					known.set(at, match.index);
+				} else if (token[0] === "\n" || token[0] === "\r") break;
+			}
+			for (const at of stack) known.set(at, -1);
+			return -1;
+		};
+	}
+	const simpleDestination = /\([^()\[\]\\'"<>\r\n]*\)/.source;
+	const simpleImageLabel = /\[([^\[\]\\\r\n]*)\]/.source;
+	const simpleImage = new RegExp("!" + simpleImageLabel + simpleDestination, "g");
+	const complexImageContext = new RegExp([
+		/\\!/.source,
+		"!(?=\\[)(?!" + simpleImageLabel + simpleDestination + ")",
+		/\](?=\()/.source + "(?!" + simpleDestination + ")"
+	].join("|"));
+	const blankLine = /(?:\n|\r(?!\n))[ \t]*[\r\n]/;
+	const imageTokens = new RegExp([
+		/\\[\\!\[\]()]/.source,
+		simpleImage.source,
+		/\]/.source + simpleDestination,
+		/!\[|\[|\]\(|\]/.source,
+		blankLine.source
+	].join("|"), "g");
+	const escapedChar = /\\[^\r\n]/;
+	const labelDelimiters = new RegExp([
+		escapedChar,
+		/[\[\]]/,
+		blankLine
+	].map((p) => p.source).join("|"), "g");
+	const destinationDelimiters = new RegExp([
+		escapedChar,
+		/<(?:\\.|[^<>\\\r\n])*>/,
+		/[ \t](?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')/,
+		/[()]/,
+		blankLine
+	].map((p) => p.source).join("|"), "g");
+	function resolveInlineImages(text, keepAlt) {
+		const complex = complexImageContext.exec(text);
+		const replacement = keepAlt ? "$1" : "";
+		if (!complex) return text.replace(simpleImage, replacement);
+		const labelEnd = delimiterLookup(text, labelDelimiters, "[", "]");
+		const urlEnd = delimiterLookup(text, destinationDelimiters, "(", ")");
+		let copied = Math.max(0, text.lastIndexOf("\n\n", complex.index));
+		let result = copied ? text.slice(0, copied).replace(simpleImage, replacement) : "";
+		imageTokens.lastIndex = copied;
+		const visibleLabelEnds = [];
+		let openBrackets = 0;
+		let match;
+		while (match = imageTokens.exec(text)) {
+			const token = match[0];
+			const at = match.index;
+			if (match[1] !== void 0) {
+				result += text.slice(copied, at) + (keepAlt ? match[1] : "");
+				copied = imageTokens.lastIndex;
+			} else if (token[0] === "\n" || token[0] === "\r") openBrackets = 0;
+			else if (token[0] === "]") {
+				if (!openBrackets) continue;
+				openBrackets--;
+				if (token === "]") continue;
+				const end = token.endsWith(")") ? imageTokens.lastIndex - 1 : urlEnd(at + 1);
+				if (end < 0) continue;
+				if (visibleLabelEnds.length && visibleLabelEnds[visibleLabelEnds.length - 1] === at) {
+					visibleLabelEnds.pop();
+					result += text.slice(copied, at);
+					copied = end + 1;
+				}
+				imageTokens.lastIndex = end + 1;
+			} else if (token === "![" || token === "[") {
+				openBrackets++;
+				if (token === "[" && !visibleLabelEnds.length) continue;
+				const close = labelEnd(imageTokens.lastIndex - 1);
+				if (close < 0 || text[close + 1] !== "(") continue;
+				const end = urlEnd(close + 1);
+				if (end < 0) continue;
+				result += text.slice(copied, at);
+				if (keepAlt) {
+					copied = imageTokens.lastIndex;
+					visibleLabelEnds.push(close);
+				} else {
+					openBrackets--;
+					copied = imageTokens.lastIndex = end + 1;
+				}
+			}
+		}
+		return copied ? result + text.slice(copied) : text;
+	}
+	function isLineBreak(code) {
+		return code === 10 || code === 13 || code === 8232 || code === 8233;
+	}
+	function isWhitespaceCode(code, text, index) {
+		if (code <= 127) return code === 32 || code >= 9 && code <= 13;
+		return /\s/.test(text[index]);
+	}
+	function isWordCode(code) {
+		return code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122 || code === 95;
+	}
+	const otherLineBreaks = /[\r\u2028\u2029]/;
+	function findLineEnd(text, from, hasOtherLb) {
+		if (!hasOtherLb) {
+			const nl = text.indexOf("\n", from);
+			return nl === -1 ? text.length : nl;
+		}
+		const len = text.length;
+		let i = from;
+		while (i < len && !isLineBreak(text.charCodeAt(i))) i++;
+		return i;
+	}
+	function stripAtxHeaders(text) {
+		let hIdx = text.indexOf("#");
+		if (hIdx === -1) return text;
+		const len = text.length;
+		const hasOtherLb = otherLineBreaks.test(text);
+		let out = "";
+		let copied = 0;
+		let pos = 0;
+		while (hIdx !== -1) {
+			let wsStart = hIdx;
+			while (wsStart > pos && isWhitespaceCode(text.charCodeAt(wsStart - 1), text, wsStart - 1)) wsStart--;
+			let matchStart = -1;
+			if (wsStart === 0 || isLineBreak(text.charCodeAt(wsStart - 1))) matchStart = wsStart;
+			else for (let k = wsStart; k < hIdx; k++) if (isLineBreak(text.charCodeAt(k))) {
+				matchStart = k + 1;
+				break;
+			}
+			if (matchStart === -1) {
+				pos = findLineEnd(text, hIdx + 1, hasOtherLb) + 1;
+				hIdx = pos < len ? text.indexOf("#", pos) : -1;
+				continue;
+			}
+			const nl = text.charCodeAt(matchStart) === 10 ? "\n" : "";
+			let cur = hIdx;
+			let hashCount = 0;
+			while (cur < len && hashCount < 6 && text.charCodeAt(cur) === 35) {
+				cur++;
+				hashCount++;
+			}
+			const hashEnd = cur;
+			let p = hashEnd;
+			let lastLb = -1;
+			while (p < len && isWhitespaceCode(text.charCodeAt(p), text, p)) {
+				if (isLineBreak(text.charCodeAt(p))) lastLb = p;
+				p++;
+			}
+			if (p === len) {
+				out += text.slice(copied, matchStart) + nl;
+				copied = len;
+				break;
+			}
+			const lineStart = lastLb === -1 ? hashEnd : lastLb + 1;
+			const lineEnd = findLineEnd(text, p, hasOtherLb);
+			let lastSpace = p - 1;
+			while (lastSpace >= lineStart && text.charCodeAt(lastSpace) !== 32) lastSpace--;
+			if (lastSpace >= lineStart) {
+				let contentStart = lastSpace + 1;
+				let contentEnd = lineEnd;
+				let h = lineEnd;
+				while (h > p && text.charCodeAt(h - 1) === 35) h--;
+				if (h < lineEnd) {
+					if (h === p && lastSpace === p - 1) contentStart = contentEnd;
+					else if (h > contentStart && text.charCodeAt(h - 1) === 32) contentEnd = h - 1;
+				}
+				out += text.slice(copied, matchStart) + nl + text.slice(contentStart, contentEnd);
+				copied = lineEnd;
+				pos = lineEnd + 1;
+			} else if (lastLb !== -1) {
+				out += text.slice(copied, matchStart) + nl;
+				copied = lastLb;
+				pos = lastLb > matchStart && isLineBreak(text.charCodeAt(lastLb - 1)) ? lastLb : lastLb + 1;
+			} else pos = lineEnd + 1;
+			hIdx = pos < len ? text.indexOf("#", pos) : -1;
+		}
+		return copied ? out + text.slice(copied) : text;
+	}
+	function stripDelimitedRuns(text, ch, minRun, wordBoundary) {
+		const needle = minRun > 1 ? ch.repeat(minRun) : ch;
+		let pos = text.indexOf(needle);
+		if (pos === -1) return text;
+		const len = text.length;
+		const chCode = ch.charCodeAt(0);
+		const hasOtherLb = otherLineBreaks.test(text);
+		let out = "";
+		let copied = 0;
+		let consumedEnd = -1;
+		const starts = [];
+		const ends = [];
+		const closeCaps = [];
+		const sufMax = [];
+		while (pos !== -1 && pos < len) {
+			const lineEnd = findLineEnd(text, pos, hasOtherLb);
+			starts.length = 0;
+			ends.length = 0;
+			closeCaps.length = 0;
+			while (pos !== -1 && pos < lineEnd) {
+				let end = pos + 1;
+				while (end < lineEnd && text.charCodeAt(end) === chCode) end++;
+				const runLen = end - pos;
+				let closeCap = 0;
+				if (minRun > 1) closeCap = runLen >= minRun ? runLen : 0;
+				else if (!wordBoundary || end === len || !isWordCode(text.charCodeAt(end))) closeCap = pos > 0 && !isWhitespaceCode(text.charCodeAt(pos - 1), text, pos - 1) ? runLen : runLen - 1;
+				starts.push(pos);
+				ends.push(end);
+				closeCaps.push(closeCap);
+				pos = text.indexOf(needle, end);
+			}
+			const m = starts.length;
+			sufMax.length = m;
+			let maxSoFar = 0;
+			for (let i = m - 1; i >= 0; i--) {
+				sufMax[i] = maxSoFar;
+				if (closeCaps[i] > maxSoFar) maxSoFar = closeCaps[i];
+			}
+			let i = 0;
+			while (i < m) {
+				const s = starts[i];
+				const e = ends[i];
+				const runLen = e - s;
+				if (wordBoundary && s > 0 && (s - 1 <= consumedEnd || isWordCode(text.charCodeAt(s - 1)))) {
+					i++;
+					continue;
+				}
+				let openCap;
+				let kSelf;
+				if (minRun > 1) {
+					openCap = runLen >= minRun ? runLen : 0;
+					kSelf = runLen >= 2 * minRun ? runLen >> 1 : 0;
+				} else {
+					openCap = e < lineEnd && !isWhitespaceCode(text.charCodeAt(e), text, e) ? runLen : runLen - 1;
+					kSelf = (!wordBoundary || e === len || !isWordCode(text.charCodeAt(e))) && runLen >= 3 ? runLen - 1 >> 1 : 0;
+				}
+				const kLater = openCap < sufMax[i] ? openCap : sufMax[i];
+				if (kLater >= minRun && kLater > kSelf) {
+					let j = i + 1;
+					while (closeCaps[j] < kLater) j++;
+					const js = starts[j];
+					const je = ends[j];
+					const closePos = minRun > 1 ? js : wordBoundary ? je - kLater : js > 0 && !isWhitespaceCode(text.charCodeAt(js - 1), text, js - 1) ? js : js + 1;
+					const matchEnd = closePos + kLater;
+					out += text.slice(copied, s) + text.slice(s + kLater, closePos);
+					copied = matchEnd;
+					if (wordBoundary) {
+						if (je < len) consumedEnd = je;
+						i = j + 1;
+					} else if (matchEnd < je) {
+						starts[j] = matchEnd;
+						i = j;
+					} else i = j + 1;
+				} else if (kSelf >= minRun) {
+					if (minRun > 1) {
+						out += text.slice(copied, s);
+						copied = s + 2 * kSelf;
+						if (copied < e) starts[i] = copied;
+						else i++;
+					} else if (wordBoundary) {
+						out += text.slice(copied, s) + text.slice(s + kSelf, e - kSelf);
+						copied = e;
+						if (e < len) consumedEnd = e;
+						i++;
+					} else {
+						out += text.slice(copied, s) + ch;
+						copied = s + 2 * kSelf + 1;
+						if (copied < e) starts[i] = copied;
+						else i++;
+					}
+				} else i++;
+			}
+		}
+		return copied ? out + text.slice(copied) : text;
+	}
+	function htmlRegex(options) {
+		let regex = /<[^>]*>/g;
+		if (options.htmlTagsToSkip && options.htmlTagsToSkip.length > 0) {
+			const tags = options.htmlTagsToSkip.join("|");
+			regex = new RegExp(`<(?!\\/?(${tags})(?=>|\\s))[^>]*>`, "g");
+		}
+		return regex;
+	}
+	function stripHtml(text, regex) {
+		const lastGt = text.lastIndexOf(">");
+		if (lastGt === -1) return text;
+		const head = text.slice(0, lastGt + 1);
+		const tail = text.slice(lastGt + 1);
+		const spacedComparison = /[ \t]<=?(?=\s)/;
+		if (spacedComparison.test(head)) {
+			const htmlOrComparison = new RegExp(spacedComparison.source + "|" + regex.source, "g");
+			return head.replace(htmlOrComparison, (match) => match[0] === "<" ? "" : match) + tail;
+		}
+		return head.replace(regex, "") + tail;
+	}
+	function stripFootnotes(text) {
+		if (!text.includes("[^")) return text;
+		let lastLine = text.length;
+		while (lastLine > 0 && !isLineBreak(text.charCodeAt(lastLine - 1))) lastLine--;
+		const dropIfClosed = (match) => match.includes("]", 3) ? "" : match;
+		if (lastLine === 0) return text.replace(/\[\^(?:.+?\](?:: .*?$)?|.*)/g, dropIfClosed);
+		return text.slice(0, lastLine).replace(/\[\^(?:.+?\]|.*)/g, dropIfClosed) + text.slice(lastLine).replace(/\[\^(?:.+?\](?:: .*?$)?|.*)/g, dropIfClosed);
+	}
+	function stripImages(text, options) {
+		return text.replace(/\!\[(?:(.*?)\][\[\(].*?[\]\)]|.*)/g, (match, alt) => alt === void 0 ? match : options.useImgAltText ? alt : "");
+	}
+	function stripInlineLinks(text, options) {
+		return text.replace(/\[(?:([\s\S]*?)\]\s*[\(\[](.*?)[\)\]]|[\s\S]*)/g, (match, label, url) => label === void 0 ? match : options.replaceLinksWithURL ? url : label);
+	}
+	function stripEmphasis(text) {
+		return stripDelimitedRuns(stripDelimitedRuns(text, "*", 1, false), "_", 1, true);
+	}
+	function replaceMatched(match, pattern, replacement, offset, full) {
+		if (!/\$[`']/.test(replacement)) return match.replace(pattern, replacement);
+		const expanded = replacement.replace(/\$([$`'])/g, (_, kind) => {
+			if (kind === "$") return "$$";
+			return (kind === "`" ? full.slice(0, offset) : full.slice(offset + match.length)).replace(/\$/g, "$$$$");
+		});
+		return match.replace(pattern, expanded);
 	}
 	module.exports = function(md, options) {
 		options = options || {};
@@ -9867,27 +10267,55 @@ var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin
 			}
 			if (options.stripListLeaders) {
 				if (options.listUnicodeChar) {
-					const replacement = options.listUnicodeChar + " $1";
-					output = output.replace(/^([\s\t]*)([\*\-\+]|\d+\.)\s+/gm, urls ? escapeMarker(replacement) : replacement);
-				} else output = output.replace(/^([\s\t]*)([\*\-\+]|\d+\.)\s+/gm, "$1");
+					const rawBullet = "" + options.listUnicodeChar;
+					const bullet = urls ? escapeMarker(rawBullet) : rawBullet;
+					const listLeaderPattern = /^(?=[\s*\-+\d])([\s\t]*)(?:([\*\-\+]|\d+\.)\s+|(?=\S|$))/gm;
+					if (bullet.includes("$")) {
+						const replacement = bullet + " $1";
+						output = output.replace(listLeaderPattern, (match, indent, marker, offset, full) => marker ? replaceMatched(match, /^([\s\t]*)([\*\-\+]|\d+\.)\s+/, replacement, offset, full) : match);
+					} else {
+						const prefix = bullet + " ";
+						output = output.replace(listLeaderPattern, (match, indent, marker) => marker ? prefix + indent : match);
+					}
+				} else output = output.replace(/^([^\S\r\n\u2028\u2029]*)([\*\-\+]|\d+\.)\s+/gm, "$1");
 			}
-			if (options.gfm) output = output.replace(/\n={2,}/g, "\n").replace(/~{3}.*\n/g, "").replace(/~~/g, "").replace(/```(?:.*)\n([\s\S]*?)```/g, (_, code) => code.trim());
-			if (options.abbr) output = output.replace(/\*\[.*\]:.*\n/, "");
-			let htmlReplaceRegex = /<[^>]*>/g;
-			if (options.htmlTagsToSkip && options.htmlTagsToSkip.length > 0) {
-				const joinedHtmlTagsToSkip = options.htmlTagsToSkip.join("|");
-				htmlReplaceRegex = new RegExp(`<(?!\/?(${joinedHtmlTagsToSkip})(?=>|\\s[^>]*>))[^>]*>`, "g");
+			if (options.gfm) output = output.replace(/\n={2,}/g, "\n").replace(/~{3}.*(\n)?/g, (match, nl) => nl ? "" : match).replace(/~~/g, "").replace(/```.*(?:\n([\s\S]*?)```)?/g, (match, code) => code === void 0 ? match : code.trim());
+			if (options.abbr) {
+				let removedAbbr = false;
+				output = output.replace(/\*\[.*(\n)?/g, (match, nl) => !removedAbbr && nl && match.indexOf("]:", 2) !== -1 ? (removedAbbr = true, "") : match);
 			}
+			const htmlReplaceRegex = htmlRegex(options);
 			if (options.separateLinksAndTexts) {
-				const replacement = "$1" + options.separateLinksAndTexts + "$2";
-				output = output.replace(/\[([^\]]+)\]\(([^)]+)\)/g, urls ? escapeMarker(replacement) : replacement);
+				if (output.includes("![")) output = resolveInlineImages(output, options.useImgAltText);
+				const rawSep = "" + options.separateLinksAndTexts;
+				const lastParen = output.lastIndexOf(")");
+				if (lastParen !== -1) {
+					const sep = urls ? escapeMarker(rawSep) : rawSep;
+					const head = output.slice(0, lastParen + 1);
+					const tail = output.slice(lastParen + 1);
+					const sepLinkPattern = /\[([^\]]+)(?:\]\(([^)]+)\))?/g;
+					if (sep.includes("$")) {
+						const replacement = "$1" + sep + "$2";
+						output = head.replace(sepLinkPattern, (match, text, url, offset) => url === void 0 ? match : replaceMatched(match, /\[([^\]]+)\]\(([^)]+)\)/, replacement, offset, output)) + tail;
+					} else output = head.replace(sepLinkPattern, (match, text, url) => url === void 0 ? match : text + sep + url) + tail;
+				}
 			}
-			const spacedComparison = /[ \t]<=?(?=\s)/;
-			if (spacedComparison.test(output)) {
-				const htmlOrComparison = new RegExp(spacedComparison.source + "|" + htmlReplaceRegex.source, "g");
-				output = output.replace(htmlOrComparison, (match) => match[0] === "<" ? "" : match);
-			} else output = output.replace(htmlReplaceRegex, "");
-			output = output.replace(/^[=\-]{2,}\s*$/g, "").replace(/\[\^.+?\](\: .*?$)?/g, "").replace(/\s{0,2}\[.*?\]: .*?$/g, "").replace(/\!\[(.*?)\][\[\(].*?[\]\)]/g, options.useImgAltText ? "$1" : "").replace(/\[([\s\S]*?)\]\s*[\(\[](.*?)[\)\]]/g, options.replaceLinksWithURL ? "$2" : "$1").replace(/^(\n)?\s{0,3}>\s?/gm, "$1").replace(/^\s{1,2}\[(.*?)\]: (\S+)( ".*?")?\s*$/g, "").replace(/^(\n)?\s{0,}#{1,6}\s*( (.+))? +#+$|^(\n)?\s{0,}#{1,6}\s*( (.+))?$/gm, "$1$3$4$6").replace(/([\*]+)(\S)(.*?\S)??\1/g, "$2$3").replace(/(^|\W)([_]+)(\S)(.*?\S)??\2($|\W)/g, "$1$3$4$5").replace(/(`{3,})(.*?)\1/gm, "$2").replace(/`(.+?)`/g, "$1").replace(/~(.*?)~/g, "$1");
+			output = stripHtml(output, htmlReplaceRegex).replace(/^[=\-]{2,}\s*$/g, "");
+			output = stripFootnotes(output);
+			if (output.includes("]: ")) {
+				let from = output.length;
+				while (from > 0 && !isLineBreak(output.charCodeAt(from - 1))) from--;
+				const open = output.indexOf("[", from);
+				if (open !== -1 && output.indexOf("]: ", open + 1) !== -1) {
+					const start = Math.max(0, from - 2);
+					output = output.slice(0, start) + output.slice(start).replace(/\s{0,2}\[.*?\]: .*?$/g, "");
+				}
+			}
+			output = stripImages(output, options);
+			output = stripInlineLinks(output, options).replace(/^(\n)?\s{0,3}>\s?/gm, "$1").replace(/^\s{1,2}\[(.*?)\]: (\S+)( ".*?")?\s*$/g, "");
+			output = stripAtxHeaders(output);
+			output = stripEmphasis(output);
+			output = stripDelimitedRuns(output, "`", 3, false).replace(/`(.+?)`/g, "$1").replace(/~(.*?)~/g, "$1");
 			if (urls) output = output.replace(/\uE000(?:\uE000|(\d+)\uE001)/g, (_, index) => index === void 0 ? "" : urls[index]);
 		} catch (e) {
 			if (options.throwError) throw e;
@@ -13420,13 +13848,12 @@ function newError(Definition) {
 }
 /* @__NO_SIDE_EFFECTS__ */
 function $constructor(name, initializer, proto, params) {
-	const zodProto = {};
 	function Internals(def) {
 		this.def = def;
 		this.constr = _;
 		this.traits = /* @__PURE__ */ new Set();
 	}
-	Internals.prototype = zodProto;
+	Internals.prototype = {};
 	const protoMembers = proto;
 	const initialized = protoMembers && /* @__PURE__ */ new WeakSet();
 	function init(inst, def) {
@@ -16930,7 +17357,7 @@ function finalize(ctx, schema) {
 	if (ctx.target === "draft-2020-12") result.$schema = "https://json-schema.org/draft/2020-12/schema";
 	else if (ctx.target === "draft-07") result.$schema = "http://json-schema.org/draft-07/schema#";
 	else if (ctx.target === "draft-04") result.$schema = "http://json-schema.org/draft-04/schema#";
-	else if (ctx.target === "openapi-3.0") {}
+	else ctx.target;
 	if (ctx.external?.uri) {
 		const id = ctx.external.registry.get(schema)?.id;
 		if (!id) throw new Error("Schema is missing an `id` property");
