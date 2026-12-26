@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Installs the local Piper voice (spec 014): a Python venv with piper-tts and the pinned voice files.
+// Installs the local speech parts (spec 014): Piper (a Python venv and the pinned voice) to speak, sherpa-onnx and its model to listen.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
@@ -25,7 +25,9 @@ const fromConfig = () => {
 export const modelsDir = process.env['STTS_MODELS_DIR'] ?? fromConfig() ?? join(dataDir, 'models');
 const piperHome = process.env['STTS_PIPER_HOME'] ?? join(dataDir, 'piper');
 const venvPy = join(piperHome, 'venv', win ? 'Scripts/python.exe' : 'bin/python');
-const voiceDir = join(modelsDir, pins.voice.dir);
+const earsHome = join(dataDir, 'asr');
+const earsAddon = join(earsHome, 'node_modules', Object.keys(pins.node)[0]);
+const downloads = [pins.voice, pins.ears];
 
 const say = (step, msg) => console.log(`${step} install ${msg}`);
 const opts = { encoding: 'utf8', windowsHide: true };
@@ -36,7 +38,9 @@ const venvRun = (args) => spawnSync(venvPy, args, opts);
 export function missing() {
   const out = [];
   if (!existsSync(venvPy)) out.push('python venv');
-  for (const f of Object.keys(pins.voice.files)) if (!existsSync(join(voiceDir, f))) out.push(join(voiceDir, f));
+  if (!existsSync(earsAddon)) out.push(earsAddon);
+  for (const d of downloads)
+    for (const f of Object.keys(d.files).map((n) => join(modelsDir, d.dir, n))) if (!existsSync(f)) out.push(f);
   return out;
 }
 
@@ -86,15 +90,32 @@ export async function install() {
     }
     say('OK', want.join(' '));
   });
-  await step('voice', async () => {
-    for (const [name, sha] of Object.entries(pins.voice.files)) {
-      const dest = join(voiceDir, name);
-      if (existsSync(dest)) continue;
-      say('START', `${name} into ${voiceDir}`);
-      await fetchFile(`${pins.voice.source}/${name}`, dest, sha);
-      say('OK', name);
+  await step('speech recognition', () => {
+    const want = Object.entries(pins.node).map(([p, v]) => `${p}@${v}`);
+    const have = () => JSON.parse(readFileSync(join(earsAddon, 'package.json'), 'utf8')).version;
+    if (!existsSync(earsAddon) || have() !== Object.values(pins.node)[0]) {
+      mkdirSync(earsHome, { recursive: true });
+      say('START', `npm install ${want.join(' ')}`);
+      // One string through the shell: npm is npm.cmd on Windows. Every word comes from install.json.
+      const r = spawnSync(`npm install --prefix . --no-audit --no-fund --save-exact ${want.join(' ')}`, {
+        ...opts,
+        cwd: earsHome,
+        shell: true,
+      });
+      if (r.status !== 0) throw new Error(`npm: ${r.stderr.trim().split('\n').pop()}`);
     }
+    say('OK', want.join(' '));
   });
+  for (const d of downloads)
+    await step(d.name, async () => {
+      for (const [name, sha] of Object.entries(d.files)) {
+        const dest = join(modelsDir, d.dir, name);
+        if (existsSync(dest)) continue;
+        say('START', `${name} into ${dirname(dest)}`);
+        await fetchFile(`${d.source}/${name}`, dest, sha);
+        say('OK', name);
+      }
+    });
   say(failed ? 'FAIL' : 'OK', failed ? `${failed} step(s) failed` : 'every part in place');
   return failed === 0;
 }

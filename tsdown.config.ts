@@ -15,6 +15,8 @@ const base: UserConfig = {
 
 export default defineConfig([
   { ...base, entry: ['src/mcp.ts'] },
+  // The speech engine's thread; its native addon is installed beside the data, never bundled.
+  { ...base, entry: ['src/asr.ts'], clean: false },
   {
     ...base,
     entry: ['src/daemon.ts'],

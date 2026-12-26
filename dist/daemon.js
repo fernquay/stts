@@ -1,22 +1,26 @@
 import { createRequire } from "node:module";
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { constants, homedir, setPriority } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import fs$1, { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import fs$2, { constants, readFile } from "node:fs/promises";
+import os, { constants as constants$1, homedir, setPriority } from "node:os";
+import path, { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 import { STATUS_CODES, ServerResponse, createServer } from "node:http";
-import { Http2ServerRequest, constants as constants$1 } from "node:http2";
+import { Http2ServerRequest, constants as constants$2 } from "node:http2";
 import { Readable } from "node:stream";
-import { versions } from "node:process";
+import process$1, { versions } from "node:process";
 import * as fs from "fs";
-import fs$1, { mkdtempSync } from "fs";
+import fs$3, { mkdtempSync } from "fs";
 import * as net from "net";
-import path, { join as join$1 } from "path";
+import path$1, { join as join$1 } from "path";
 import { homedir as homedir$1 } from "os";
 import childProcess, { execFileSync, execSync, spawn as spawn$1, spawnSync } from "child_process";
-import process$1 from "process";
+import process$2 from "process";
 import { EventEmitter } from "events";
+import childProcess$1, { execFile as execFile$2 } from "node:child_process";
+import { promisify } from "node:util";
+import { Buffer as Buffer$1 } from "node:buffer";
 // \0rolldown/runtime.js
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -901,7 +905,7 @@ const drainIncoming = (incoming) => {
 	incomingWithDrainState[incomingDraining] = true;
 	if (incoming instanceof Http2ServerRequest) {
 		try {
-			incoming.stream?.close?.(constants$1.NGHTTP2_NO_ERROR);
+			incoming.stream?.close?.(constants$2.NGHTTP2_NO_ERROR);
 		} catch {}
 		return;
 	}
@@ -6345,8 +6349,8 @@ var require_marky_cjs = /* @__PURE__ */ __commonJSMin(((exports) => {
 var import_escape_string_regexp = /* @__PURE__ */ __toESM(require_escape_string_regexp(), 1);
 var import_src = /* @__PURE__ */ __toESM(require_src(), 1);
 var import_marky_cjs = /* @__PURE__ */ __toESM(require_marky_cjs(), 1);
-const isWindows$1 = process$1.platform === "win32";
-const isBrowser = process$1.browser;
+const isWindows$1 = process$2.platform === "win32";
+const isBrowser = process$2.browser;
 const colors = {
 	red: isBrowser ? "crimson" : 1,
 	yellow: isBrowser ? "gold" : 3,
@@ -6433,7 +6437,7 @@ var Log = class Log {
 	* @param {string=} level Optional logging level. Defaults to 'log'.
 	*/
 	static formatProtocol(prefix, data, level) {
-		const columns = !process$1 || process$1.browser ? 1e400 : process$1.stdout.columns;
+		const columns = !process$2 || process$2.browser ? 1e400 : process$2.stdout.columns;
 		const method = data.method || "?????";
 		const maxLength = columns - method.length - prefix.length - loggingBufferColumns;
 		const snippet = data.params && method !== "IO.read" ? JSON.stringify(data.params).substr(0, maxLength) : "";
@@ -6751,7 +6755,7 @@ function darwin() {
 	if (customChromePath) installations.push(customChromePath);
 	execSync(`${LSREGISTER} -dump | grep -i 'google chrome\\( canary\\)\\?\\.app' | awk '{$1=""; print $0}'`).toString().split(newLineRegex).forEach((inst) => {
 		suffixes.forEach((suffix) => {
-			const execPath = path.join(inst.substring(0, inst.indexOf(".app") + 4).trim(), suffix);
+			const execPath = path$1.join(inst.substring(0, inst.indexOf(".app") + 4).trim(), suffix);
 			if (canAccess(execPath) && installations.indexOf(execPath) === -1) installations.push(execPath);
 		});
 	});
@@ -6809,7 +6813,7 @@ function linux() {
 	let installations = [];
 	const customChromePath = resolveChromePath();
 	if (customChromePath) installations.push(customChromePath);
-	[path.join(homedir$1(), ".local/share/applications/"), "/usr/share/applications/"].forEach((folder) => {
+	[path$1.join(homedir$1(), ".local/share/applications/"), "/usr/share/applications/"].forEach((folder) => {
 		installations = installations.concat(findChromeExecutables(folder));
 	});
 	[
@@ -6864,7 +6868,7 @@ function wsl() {
 }
 function win32() {
 	const installations = [];
-	const suffixes = [`${path.sep}Google${path.sep}Chrome SxS${path.sep}Application${path.sep}chrome.exe`, `${path.sep}Google${path.sep}Chrome${path.sep}Application${path.sep}chrome.exe`];
+	const suffixes = [`${path$1.sep}Google${path$1.sep}Chrome SxS${path$1.sep}Application${path$1.sep}chrome.exe`, `${path$1.sep}Google${path$1.sep}Chrome${path$1.sep}Application${path$1.sep}chrome.exe`];
 	const prefixes = [
 		process.env.LOCALAPPDATA,
 		process.env.PROGRAMFILES,
@@ -6873,7 +6877,7 @@ function win32() {
 	const customChromePath = resolveChromePath();
 	if (customChromePath) installations.push(customChromePath);
 	prefixes.forEach((prefix) => suffixes.forEach((suffix) => {
-		const chromePath = path.join(prefix, suffix);
+		const chromePath = path$1.join(prefix, suffix);
 		if (canAccess(chromePath)) installations.push(chromePath);
 	}));
 	return installations;
@@ -6894,7 +6898,7 @@ function sort(installations, priorities) {
 function canAccess(file) {
 	if (!file) return false;
 	try {
-		fs$1.accessSync(file);
+		fs$3.accessSync(file);
 		return true;
 	} catch (e) {
 		return false;
@@ -6970,7 +6974,7 @@ const DEFAULT_FLAGS = [
 * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
 * Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 */
-const isWsl = getPlatform() === "wsl";
+const isWsl$1 = getPlatform() === "wsl";
 const isWindows = getPlatform() === "win32";
 const _SUPPORTED_PLATFORMS = /* @__PURE__ */ new Set([
 	"darwin",
@@ -7018,7 +7022,7 @@ var Launcher = class Launcher {
 		const flags = this.ignoreDefaultFlags ? [] : DEFAULT_FLAGS.slice();
 		if (!this.useRemoteDebuggingPipe) flags.push(`--remote-debugging-port=${this.port}`);
 		if (!this.ignoreDefaultFlags && getPlatform() === "linux") flags.push("--disable-setuid-sandbox");
-		if (!this.useDefaultProfile) flags.push(`--user-data-dir=${isWsl ? toWin32Path(this.userDataDir) : this.userDataDir}`);
+		if (!this.useDefaultProfile) flags.push(`--user-data-dir=${isWsl$1 ? toWin32Path(this.userDataDir) : this.userDataDir}`);
 		if (process.env.HEADLESS) flags.push("--headless");
 		flags.push(...this.chromeFlags);
 		flags.push(this.startingUrl);
@@ -9719,6 +9723,550 @@ var Hono = class extends Hono$1 {
 		this.router = options.router ?? new SmartRouter({ routers: [new RegExpRouter(), new TrieRouter()] });
 	}
 };
+// node_modules/is-inside-container/node_modules/is-docker/index.js
+let isDockerCached;
+function hasDockerEnv() {
+	try {
+		fs$1.statSync("/.dockerenv");
+		return true;
+	} catch {
+		return false;
+	}
+}
+function hasDockerCGroup() {
+	try {
+		return fs$1.readFileSync("/proc/self/cgroup", "utf8").includes("docker");
+	} catch {
+		return false;
+	}
+}
+function isDocker() {
+	if (isDockerCached === void 0) isDockerCached = hasDockerEnv() || hasDockerCGroup();
+	return isDockerCached;
+}
+// node_modules/is-inside-container/index.js
+let cachedResult;
+const hasContainerEnv = () => {
+	try {
+		fs$1.statSync("/run/.containerenv");
+		return true;
+	} catch {
+		return false;
+	}
+};
+function isInsideContainer() {
+	if (cachedResult === void 0) cachedResult = hasContainerEnv() || isDocker();
+	return cachedResult;
+}
+// node_modules/wsl-utils/node_modules/is-wsl/index.js
+const isWsl = () => {
+	if (process$1.platform !== "linux") return false;
+	if (os.release().toLowerCase().includes("microsoft")) {
+		if (isInsideContainer()) return false;
+		return true;
+	}
+	try {
+		if (fs$1.readFileSync("/proc/version", "utf8").toLowerCase().includes("microsoft")) return !isInsideContainer();
+	} catch {}
+	if (fs$1.existsSync("/proc/sys/fs/binfmt_misc/WSLInterop") || fs$1.existsSync("/run/WSL")) return !isInsideContainer();
+	return false;
+};
+var is_wsl_default = process$1.env.__IS_WSL_TEST__ ? isWsl : isWsl();
+// node_modules/powershell-utils/index.js
+const execFile$1 = promisify(childProcess$1.execFile);
+const powerShellPath$1 = () => `${process$1.env.SYSTEMROOT || process$1.env.windir || String.raw`C:\Windows`}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+const argumentsPrefix = [
+	"-NoProfile",
+	"-NonInteractive",
+	"-ExecutionPolicy",
+	"Bypass",
+	"-EncodedCommand"
+];
+const encodeCommand = (command) => Buffer$1.from(command, "utf16le").toString("base64");
+const escapeArgument = (value) => `'${String(value).replaceAll(/['‘’‚‛]/g, (match) => match + match)}'`;
+const createArguments = (command) => [...argumentsPrefix, encodeCommand(command)];
+const createExecFileOptions = (options) => ({
+	encoding: "utf8",
+	...options,
+	shell: false
+});
+const executePowerShell = async (command, options = {}) => {
+	const { powerShellPath: psPath, ...execFileOptions } = options;
+	return execFile$1(psPath ?? powerShellPath$1(), createArguments(command), createExecFileOptions(execFileOptions));
+};
+executePowerShell.argumentsPrefix = argumentsPrefix;
+executePowerShell.encodeCommand = encodeCommand;
+executePowerShell.escapeArgument = escapeArgument;
+executePowerShell.createArguments = createArguments;
+// node_modules/wsl-utils/utilities.js
+function parseMountPointFromConfig(content) {
+	for (const line of content.split("\n")) {
+		if (/^\s*#/.test(line)) continue;
+		const match = /^\s*root\s*=\s*(?<mountPoint>"[^"]*"|'[^']*'|[^#]*)/.exec(line);
+		if (!match) continue;
+		return match.groups.mountPoint.trim().replaceAll(/^["']|["']$/g, "");
+	}
+}
+// node_modules/wsl-utils/index.js
+const execFile = promisify(childProcess$1.execFile);
+const wslDrivesMountPoint = (() => {
+	const defaultMountPoint = "/mnt/";
+	let mountPoint;
+	return async function() {
+		if (mountPoint) return mountPoint;
+		const configFilePath = "/etc/wsl.conf";
+		let isConfigFileExists = false;
+		try {
+			await fs$2.access(configFilePath, constants.F_OK);
+			isConfigFileExists = true;
+		} catch {}
+		if (!isConfigFileExists) return defaultMountPoint;
+		const parsedMountPoint = parseMountPointFromConfig(await fs$2.readFile(configFilePath, { encoding: "utf8" }));
+		if (parsedMountPoint === void 0) return defaultMountPoint;
+		mountPoint = parsedMountPoint;
+		mountPoint = mountPoint.endsWith("/") ? mountPoint : `${mountPoint}/`;
+		return mountPoint;
+	};
+})();
+const powerShellPathFromWsl = async () => {
+	return `${await wslDrivesMountPoint()}c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe`;
+};
+const powerShellPath = is_wsl_default ? powerShellPathFromWsl : powerShellPath$1;
+let canAccessPowerShellPromise;
+const canAccessPowerShell = async () => {
+	canAccessPowerShellPromise ??= (async () => {
+		try {
+			const psPath = await powerShellPath();
+			await fs$2.access(psPath, constants.X_OK);
+			return true;
+		} catch {
+			return false;
+		}
+	})();
+	return canAccessPowerShellPromise;
+};
+const wslDefaultBrowser = async () => {
+	const psPath = await powerShellPath();
+	const command = String.raw`(Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice").ProgId`;
+	const { stdout } = await executePowerShell(command, {
+		powerShellPath: psPath,
+		cwd: path.dirname(psPath)
+	});
+	return stdout.trim();
+};
+const isUrl = (path) => /^[a-z]+:\/\//i.test(path);
+const convertPath = async (flag, path) => {
+	const wslpathArguments = path.startsWith("-") ? [
+		flag,
+		"--",
+		path
+	] : [flag, path];
+	try {
+		const { stdout } = await execFile("wslpath", wslpathArguments, { encoding: "utf8" });
+		return stdout.replace(/\r?\n$/, "") || path;
+	} catch {
+		return path;
+	}
+};
+const convertWslPathToWindows = async (paths) => {
+	const isBatch = Array.isArray(paths);
+	const results = await Promise.all((isBatch ? paths : [paths]).map((path) => isUrl(path) ? path : convertPath("-aw", path)));
+	return isBatch ? results : results[0];
+};
+// node_modules/define-lazy-prop/index.js
+function defineLazyProperty(object, propertyName, valueGetter) {
+	const define = (value) => Object.defineProperty(object, propertyName, {
+		value,
+		enumerable: true,
+		writable: true
+	});
+	Object.defineProperty(object, propertyName, {
+		configurable: true,
+		enumerable: true,
+		get() {
+			const result = valueGetter();
+			define(result);
+			return result;
+		},
+		set(value) {
+			define(value);
+		}
+	});
+	return object;
+}
+// node_modules/default-browser-id/index.js
+const execFileAsync$3 = promisify(execFile$2);
+async function defaultBrowserId() {
+	if (process$1.platform !== "darwin") throw new Error("macOS only");
+	const { stdout } = await execFileAsync$3("defaults", [
+		"read",
+		"com.apple.LaunchServices/com.apple.launchservices.secure",
+		"LSHandlers"
+	]);
+	const browserId = /LSHandlerRoleAll = "(?!-)(?<id>[^"]+?)";\s+?LSHandlerURLScheme = (?:http|https);/.exec(stdout)?.groups.id ?? "com.apple.Safari";
+	if (browserId === "com.apple.safari") return "com.apple.Safari";
+	return browserId;
+}
+// node_modules/run-applescript/index.js
+const execFileAsync$2 = promisify(execFile$2);
+async function runAppleScript(script, { humanReadableOutput = true, signal } = {}) {
+	if (process$1.platform !== "darwin") throw new Error("macOS only");
+	const outputArguments = humanReadableOutput ? [] : ["-ss"];
+	const execOptions = {};
+	if (signal) execOptions.signal = signal;
+	const { stdout } = await execFileAsync$2("osascript", [
+		"-e",
+		script,
+		outputArguments
+	], execOptions);
+	return stdout.trim();
+}
+// node_modules/bundle-name/index.js
+const bundleIdentifierPattern = /^[^\n\r"\\]+$/u;
+async function bundleName(bundleId) {
+	if (typeof bundleId !== "string") throw new TypeError("Expected a string bundle identifier");
+	if (!bundleIdentifierPattern.test(bundleId)) throw new TypeError(`Invalid bundle identifier: ${JSON.stringify(bundleId)}`);
+	return runAppleScript(`tell application "Finder" to set app_path to application file id "${bundleId}" as string\ntell application "System Events" to get value of property list item "CFBundleName" of property list file (app_path & ":Contents:Info.plist")`);
+}
+// node_modules/default-browser/windows.js
+const execFileAsync$1 = promisify(execFile$2);
+const windowsBrowserProgIds = {
+	MSEdgeHTM: {
+		name: "Edge",
+		id: "com.microsoft.edge"
+	},
+	MSEdgeBHTML: {
+		name: "Edge Beta",
+		id: "com.microsoft.edge.beta"
+	},
+	MSEdgeDHTML: {
+		name: "Edge Dev",
+		id: "com.microsoft.edge.dev"
+	},
+	AppXq0fevzme2pys62n3e0fbqa7peapykr8v: {
+		name: "Edge",
+		id: "com.microsoft.edge.old"
+	},
+	ChromeHTML: {
+		name: "Chrome",
+		id: "com.google.chrome"
+	},
+	ChromeBHTML: {
+		name: "Chrome Beta",
+		id: "com.google.chrome.beta"
+	},
+	ChromeDHTML: {
+		name: "Chrome Dev",
+		id: "com.google.chrome.dev"
+	},
+	ChromiumHTM: {
+		name: "Chromium",
+		id: "org.chromium.Chromium"
+	},
+	BraveHTML: {
+		name: "Brave",
+		id: "com.brave.Browser"
+	},
+	BraveBHTML: {
+		name: "Brave Beta",
+		id: "com.brave.Browser.beta"
+	},
+	BraveDHTML: {
+		name: "Brave Dev",
+		id: "com.brave.Browser.dev"
+	},
+	BraveSSHTM: {
+		name: "Brave Nightly",
+		id: "com.brave.Browser.nightly"
+	},
+	FirefoxURL: {
+		name: "Firefox",
+		id: "org.mozilla.firefox"
+	},
+	OperaStable: {
+		name: "Opera",
+		id: "com.operasoftware.Opera"
+	},
+	VivaldiHTM: {
+		name: "Vivaldi",
+		id: "com.vivaldi.Vivaldi"
+	},
+	"IE.HTTP": {
+		name: "Internet Explorer",
+		id: "com.microsoft.ie"
+	}
+};
+const _windowsBrowserProgIdMap = new Map(Object.entries(windowsBrowserProgIds));
+var UnknownBrowserError = class extends Error {};
+async function defaultBrowser$1(_execFileAsync = execFileAsync$1) {
+	const { stdout } = await _execFileAsync(`${process$1.env.SYSTEMROOT ?? process$1.env.windir ?? "C:\\Windows"}\\System32\\reg.exe`, [
+		"QUERY",
+		" HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice",
+		"/v",
+		"ProgId"
+	]);
+	const match = /ProgId\s*REG_SZ\s*(?<id>\S+)/.exec(stdout);
+	if (!match) throw new UnknownBrowserError(`Cannot find Windows browser in stdout: ${JSON.stringify(stdout)}`);
+	const { id } = match.groups;
+	const dotIndex = id.lastIndexOf(".");
+	const hyphenIndex = id.lastIndexOf("-");
+	const baseIdByDot = dotIndex === -1 ? void 0 : id.slice(0, dotIndex);
+	const baseIdByHyphen = hyphenIndex === -1 ? void 0 : id.slice(0, hyphenIndex);
+	return windowsBrowserProgIds[id] ?? windowsBrowserProgIds[baseIdByDot] ?? windowsBrowserProgIds[baseIdByHyphen] ?? {
+		name: id,
+		id
+	};
+}
+// node_modules/default-browser/index.js
+const execFileAsync = promisify(execFile$2);
+const titleize = (string) => string.toLowerCase().replaceAll(/(?:^|\s|-)\S/g, (x) => x.toUpperCase());
+async function defaultBrowser() {
+	if (process$1.platform === "darwin") {
+		const id = await defaultBrowserId();
+		return {
+			name: await bundleName(id),
+			id
+		};
+	}
+	if (process$1.platform === "linux") {
+		const { stdout } = await execFileAsync("xdg-mime", [
+			"query",
+			"default",
+			"x-scheme-handler/http"
+		]);
+		const id = stdout.trim();
+		return {
+			name: titleize(id.replace(/.desktop$/, "").replace("-", " ")),
+			id
+		};
+	}
+	if (process$1.platform === "win32") return defaultBrowser$1();
+	throw new Error("Only macOS, Linux, and Windows are supported");
+}
+// node_modules/is-in-ssh/index.js
+const isInSsh = Boolean(process$1.env.SSH_CONNECTION || process$1.env.SSH_CLIENT || process$1.env.SSH_TTY);
+// node_modules/open/index.js
+const fallbackAttemptSymbol = Symbol("fallbackAttempt");
+const __dirname = import.meta.url ? path.dirname(fileURLToPath(import.meta.url)) : "";
+const localXdgOpenPath = path.join(__dirname, "xdg-open");
+const { platform, arch } = process$1;
+const tryEachApp = async (apps, opener) => {
+	if (apps.length === 0) return;
+	const errors = [];
+	for (const app of apps) try {
+		return await opener(app);
+	} catch (error) {
+		errors.push(error);
+	}
+	throw new AggregateError(errors, "Failed to open in all supported apps");
+};
+const baseOpen = async (options) => {
+	options = {
+		wait: false,
+		background: false,
+		newInstance: false,
+		allowNonzeroExitCode: false,
+		...options
+	};
+	const isFallbackAttempt = options[fallbackAttemptSymbol] === true;
+	delete options[fallbackAttemptSymbol];
+	if (Array.isArray(options.app)) return tryEachApp(options.app, (singleApp) => baseOpen({
+		...options,
+		app: singleApp,
+		[fallbackAttemptSymbol]: true
+	}));
+	let { name: app, arguments: appArguments = [] } = options.app ?? {};
+	appArguments = [...appArguments];
+	if (Array.isArray(app)) return tryEachApp(app, (appName) => baseOpen({
+		...options,
+		app: {
+			name: appName,
+			arguments: appArguments
+		},
+		[fallbackAttemptSymbol]: true
+	}));
+	if (app === "browser" || app === "browserPrivate") {
+		const ids = {
+			"com.google.chrome": "chrome",
+			"google-chrome.desktop": "chrome",
+			"com.brave.browser": "brave",
+			"org.mozilla.firefox": "firefox",
+			"firefox.desktop": "firefox",
+			"com.microsoft.msedge": "edge",
+			"com.microsoft.edge": "edge",
+			"com.microsoft.edgemac": "edge",
+			"microsoft-edge.desktop": "edge",
+			"com.apple.safari": "safari"
+		};
+		const flags = {
+			chrome: "--incognito",
+			brave: "--incognito",
+			firefox: "--private-window",
+			edge: "--inPrivate"
+		};
+		let browser;
+		if (is_wsl_default) {
+			const progId = await wslDefaultBrowser();
+			browser = _windowsBrowserProgIdMap.get(progId) ?? {};
+		} else browser = await defaultBrowser();
+		const browserId = browser.id?.toLowerCase();
+		if (Object.hasOwn(ids, browserId)) {
+			const browserName = ids[browserId];
+			if (app === "browserPrivate") {
+				if (browserName === "safari") throw new Error("Safari doesn't support opening in private mode via command line");
+				appArguments.push(flags[browserName]);
+			}
+			return baseOpen({
+				...options,
+				app: {
+					name: apps[browserName],
+					arguments: appArguments
+				}
+			});
+		}
+		throw new Error(`${browser.name} is not supported as a default browser`);
+	}
+	let command;
+	const cliArguments = [];
+	const childProcessOptions = {};
+	let shouldUseWindowsInWsl = false;
+	if (is_wsl_default && !isInsideContainer() && !isInSsh && !app) shouldUseWindowsInWsl = await canAccessPowerShell();
+	if (platform === "darwin") {
+		command = "open";
+		if (options.wait) cliArguments.push("--wait-apps");
+		if (options.background) cliArguments.push("--background");
+		if (options.newInstance) cliArguments.push("--new");
+		if (app) cliArguments.push("-a", app);
+	} else if (platform === "win32" || shouldUseWindowsInWsl) {
+		command = await powerShellPath();
+		cliArguments.push(...executePowerShell.argumentsPrefix);
+		if (!is_wsl_default) childProcessOptions.windowsVerbatimArguments = true;
+		if (is_wsl_default && options.target) options.target = await convertWslPathToWindows(options.target);
+		const encodedArguments = ["$ProgressPreference = 'SilentlyContinue';", "Start"];
+		if (options.wait) encodedArguments.push("-Wait");
+		if (app) {
+			encodedArguments.push(executePowerShell.escapeArgument(app));
+			if (options.target) appArguments.push(options.target);
+		} else if (options.target) encodedArguments.push(executePowerShell.escapeArgument(options.target));
+		if (appArguments.length > 0) {
+			appArguments = appArguments.map((argument) => executePowerShell.escapeArgument(argument));
+			encodedArguments.push("-ArgumentList", appArguments.join(","));
+		}
+		options.target = executePowerShell.encodeCommand(encodedArguments.join(" "));
+		if (!options.wait) childProcessOptions.stdio = "ignore";
+		if (is_wsl_default) childProcessOptions.cwd = path.dirname(command);
+	} else {
+		if (app) command = app;
+		else {
+			const isBundled = !__dirname || __dirname === "/";
+			let exeLocalXdgOpen = false;
+			try {
+				await fs$2.access(localXdgOpenPath, constants.X_OK);
+				exeLocalXdgOpen = true;
+			} catch {}
+			command = process$1.versions.electron ?? (platform === "android" || isBundled || !exeLocalXdgOpen) ? "xdg-open" : localXdgOpenPath;
+		}
+		if (appArguments.length > 0) cliArguments.push(...appArguments);
+		if (!options.wait) {
+			childProcessOptions.stdio = "ignore";
+			childProcessOptions.detached = true;
+		}
+	}
+	if (platform === "darwin" && appArguments.length > 0) cliArguments.push("--args", ...appArguments);
+	if (options.target) cliArguments.push(options.target);
+	const subprocess = childProcess$1.spawn(command, cliArguments, childProcessOptions);
+	if (options.wait) return new Promise((resolve, reject) => {
+		subprocess.once("error", reject);
+		subprocess.once("close", (exitCode) => {
+			if (!options.allowNonzeroExitCode && exitCode !== 0) {
+				reject(/* @__PURE__ */ new Error(`Exited with code ${exitCode}`));
+				return;
+			}
+			resolve(subprocess);
+		});
+	});
+	if (isFallbackAttempt || platform === "win32" || shouldUseWindowsInWsl) return new Promise((resolve, reject) => {
+		subprocess.once("error", reject);
+		subprocess.once("spawn", () => {
+			subprocess.once("close", (exitCode) => {
+				subprocess.off("error", reject);
+				if (isFallbackAttempt && exitCode !== 0) {
+					reject(/* @__PURE__ */ new Error(`Exited with code ${exitCode}`));
+					return;
+				}
+				subprocess.unref();
+				resolve(subprocess);
+			});
+		});
+	});
+	subprocess.unref();
+	return new Promise((resolve, reject) => {
+		subprocess.once("error", reject);
+		subprocess.once("spawn", () => {
+			subprocess.off("error", reject);
+			resolve(subprocess);
+		});
+	});
+};
+const openApp = (name, options) => {
+	if (typeof name !== "string" && !Array.isArray(name)) throw new TypeError("Expected a valid `name`");
+	const { arguments: appArguments = [] } = options ?? {};
+	if (appArguments !== void 0 && appArguments !== null && !Array.isArray(appArguments)) throw new TypeError("Expected `appArguments` as Array type");
+	return baseOpen({
+		...options,
+		app: {
+			name,
+			arguments: appArguments
+		}
+	});
+};
+function detectArchBinary(binary) {
+	if (typeof binary === "string" || Array.isArray(binary)) return binary;
+	const { [arch]: archBinary } = binary;
+	if (!archBinary) throw new Error(`${arch} is not supported`);
+	return archBinary;
+}
+function detectPlatformBinary({ [platform]: platformBinary }, { wsl } = {}) {
+	if (wsl && is_wsl_default) return detectArchBinary(wsl);
+	if (!platformBinary) throw new Error(`${platform} is not supported`);
+	return detectArchBinary(platformBinary);
+}
+const apps = {
+	browser: "browser",
+	browserPrivate: "browserPrivate"
+};
+defineLazyProperty(apps, "chrome", () => detectPlatformBinary({
+	darwin: "google chrome",
+	win32: "chrome",
+	linux: [
+		"google-chrome",
+		"google-chrome-stable",
+		"chromium",
+		"chromium-browser"
+	]
+}, { wsl: {
+	ia32: "/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+	x64: ["/mnt/c/Program Files/Google/Chrome/Application/chrome.exe", "/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe"]
+} }));
+defineLazyProperty(apps, "brave", () => detectPlatformBinary({
+	darwin: "brave browser",
+	win32: "brave",
+	linux: ["brave-browser", "brave"]
+}, { wsl: {
+	ia32: "/mnt/c/Program Files (x86)/BraveSoftware/Brave-Browser/Application/brave.exe",
+	x64: ["/mnt/c/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe", "/mnt/c/Program Files (x86)/BraveSoftware/Brave-Browser/Application/brave.exe"]
+} }));
+defineLazyProperty(apps, "firefox", () => detectPlatformBinary({
+	darwin: "firefox",
+	win32: String.raw`C:\Program Files\Mozilla Firefox\firefox.exe`,
+	linux: "firefox"
+}, { wsl: "/mnt/c/Program Files/Mozilla Firefox/firefox.exe" }));
+defineLazyProperty(apps, "edge", () => detectPlatformBinary({
+	darwin: "microsoft edge",
+	win32: "msedge",
+	linux: ["microsoft-edge", "microsoft-edge-dev"]
+}, { wsl: "/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" }));
+defineLazyProperty(apps, "safari", () => detectPlatformBinary({ darwin: "Safari" }));
 var index_node_default = (/* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const webAutolink = /(?:\\|\][(:][ \t\r\n]*)?<(https?:\/\/[^\s<>/?#\x00-\x1f\x7f][^\s<>\x00-\x1f\x7f]*)>/;
 	const autolinkTokens = new RegExp([
@@ -19139,10 +19687,6 @@ const port = Number(process.env["STTS_PORT"] ?? 15986);
 const budgetMs = () => Number(process.env["STTS_REQUEST_TIMEOUT_MS"] ?? 24e4);
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.platform === "win32" ? join(process.env["LOCALAPPDATA"] ?? homedir(), "stts") : join(homedir(), ".local", "share", "stts");
-function chromePath() {
-	const plus = join(process.env["LOCALAPPDATA"] ?? homedir(), "Programs", "ChromePlus", "Chrome", "chrome.exe");
-	return process.env["CHROME_PATH"] || (existsSync(plus) ? plus : getChromePath());
-}
 const deps = {
 	log(line) {
 		mkdirSync(dataDir, { recursive: true });
@@ -19150,16 +19694,27 @@ const deps = {
 	},
 	async openWindow() {
 		if (process.env["STTS_NO_WINDOW"] === "1") return;
-		const c = (0, import_cross_spawn.default)(chromePath(), [
+		const args = [
 			"--profile-directory=Default",
 			`--app=http://127.0.0.1:${port}/`,
 			"--window-size=1600,600"
-		], {
-			stdio: "ignore",
-			windowsHide: true
-		});
-		c.on("error", (e) => deps.log(`FAIL chrome launch ${String(e)}`));
-		c.unref();
+		];
+		const run = (exe) => {
+			const c = (0, import_cross_spawn.default)(exe, args, {
+				stdio: "ignore",
+				windowsHide: true
+			});
+			c.on("error", (e) => deps.log(`FAIL browser launch ${String(e)}`));
+			c.unref();
+		};
+		let exe = process.env["CHROME_PATH"] ?? "";
+		if (!exe && !asrInstalled()) try {
+			exe = getChromePath();
+		} catch {
+			deps.log("no Chrome and no local speech engine: run node scripts/install.mjs to be heard in any browser");
+		}
+		if (exe) run(exe);
+		else await openApp(apps.browser, { arguments: args });
 	},
 	exit(code) {
 		deps.log(`daemon exit pid ${process.pid} code ${code}`);
@@ -19469,7 +20024,7 @@ function send() {
 			windowOpening = false;
 			clearTimeout(windowTimer);
 			const why = e instanceof Error ? e.message : String(e);
-			deps.log(`chrome launch failed ${why}`);
+			deps.log(`browser launch failed ${why}`);
 			if (slot) settle(504, `stts could not open its voice window: ${why}`);
 		});
 	}
@@ -19923,7 +20478,54 @@ function startPiper() {
 	});
 }
 process.on("exit", () => piper?.kill());
-app.get("/voice/status", (c) => c.json({ piper: piper !== null }));
+const ASR = {
+	addon: join(dataDir, "asr", "node_modules", "sherpa-onnx-node"),
+	model: join(modelsDir, "nemotron-streaming-en")
+};
+const ASR_IDLE_MS = 6e4;
+let asr = null;
+let asrSend = null;
+let asrIdle;
+const asrInstalled = () => existsSync(ASR.addon) && existsSync(join(ASR.model, "encoder.int8.onnx"));
+function startAsr() {
+	const w = new Worker(new URL("./asr.js", import.meta.url), { workerData: ASR });
+	w.on("message", (m) => asrSend?.(JSON.stringify(m)));
+	w.on("error", (e) => deps.log(`FAIL asr ${String(e)}`));
+	w.on("exit", (code) => {
+		deps.log(`asr exit code ${code}`);
+		if (asr === w) asr = null;
+	});
+	deps.log(`asr start ${ASR.model}`);
+	return w;
+}
+app.get("/voice/status", (c) => c.json({
+	piper: piper !== null,
+	asr: asrInstalled()
+}));
+app.get("/asr", upgradeWebSocket(() => {
+	let mine = null;
+	return {
+		onOpen: (_e, ws) => {
+			if (!asrInstalled()) return ws.close();
+			clearTimeout(asrIdle);
+			asr ??= startAsr();
+			asr.postMessage("open");
+			mine = (text) => ws.send(text);
+			asrSend = mine;
+		},
+		onMessage: (e) => {
+			if (asrSend !== mine || !(e.data instanceof ArrayBuffer || ArrayBuffer.isView(e.data))) return;
+			const bytes = new Uint8Array(e.data).slice();
+			asr?.postMessage(new Float32Array(bytes.buffer));
+		},
+		onClose: () => {
+			if (asrSend !== mine) return;
+			asrSend = null;
+			asrIdle = setTimeout(() => void asr?.terminate(), ASR_IDLE_MS);
+			asrIdle.unref();
+		}
+	};
+}));
 app.post("/voice/clip", async (c) => {
 	const body = await c.req.json().catch(() => null);
 	const text = typeof body?.text === "string" ? body.text : "";
@@ -19978,7 +20580,7 @@ async function exitCodeWhenTaken(p) {
 }
 function start(p = port) {
 	try {
-		setPriority(constants.priority.PRIORITY_NORMAL);
+		setPriority(constants$1.priority.PRIORITY_NORMAL);
 	} catch (e) {
 		console.error(`priority stays as inherited: ${e.message}`);
 	}
@@ -20052,4 +20654,4 @@ async function boot() {
 	start();
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) boot();
-export { REOPEN_FIRST_MS, WINDOW_OPEN_MS, app, attachPage, boot, checkForUpdate, chromePath, dataDir, deps, ended, exitCodeWhenTaken, giveUpSlot, installedDir, isLatest, joinHeld, liveUpdate, loadText, newer, port, resetTurns, setEnded, slotId, start, startPiper, takeEnded };
+export { REOPEN_FIRST_MS, WINDOW_OPEN_MS, app, attachPage, boot, checkForUpdate, dataDir, deps, ended, exitCodeWhenTaken, giveUpSlot, installedDir, isLatest, joinHeld, liveUpdate, loadText, newer, port, resetTurns, setEnded, slotId, start, startPiper, takeEnded };

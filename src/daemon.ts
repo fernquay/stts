@@ -1,5 +1,5 @@
 // The voice daemon: one hono app on 127.0.0.1 that holds one request slot, talks to the
-// page over /ws and launches the Chrome --app window. Speech is Chrome's own, in the page (spec 014).
+// page over /ws and opens the --app window in the default browser. Speech (spec 014): the local engines when installed, else the browser's own.
 
 import {
   appendFileSync,
@@ -18,12 +18,14 @@ import { constants, homedir, setPriority } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
 import { getChromePath } from 'chrome-launcher';
 import spawn from 'cross-spawn';
 import { Hono } from 'hono';
+import { apps, openApp } from 'open';
 import removeMarkdown from 'remove-markdown';
 import { createActor } from 'xstate';
 import {
@@ -57,12 +59,6 @@ export const dataDir =
     ? join(process.env['LOCALAPPDATA'] ?? homedir(), 'stts')
     : join(homedir(), '.local', 'share', 'stts');
 
-// Chrome++ (portable, the only browser on our PCs) is not where chrome-launcher looks.
-export function chromePath(): string {
-  const plus = join(process.env['LOCALAPPDATA'] ?? homedir(), 'Programs', 'ChromePlus', 'Chrome', 'chrome.exe');
-  return process.env['CHROME_PATH'] || (existsSync(plus) ? plus : getChromePath());
-}
-
 // Swappable side effects, so the tests run with no Chrome and no exit.
 export const deps = {
   log(line: string): void {
@@ -72,19 +68,30 @@ export const deps = {
   async openWindow(): Promise<void> {
     // The e2e daemon: its pages are Playwright's; a real window would take the page link from them.
     if (process.env['STTS_NO_WINDOW'] === '1') return;
-    // Mark's main Chrome profile (spec 003 "Window"): a profile of our own got every force-installed
-    // web app and extension, and their installers popped up. Mic and autoplay for this page are
-    // granted by Chrome policy (mkb-winops spec 027), so no prompt and no extra switches.
-    const c = spawn(
-      chromePath(),
-      ['--profile-directory=Default', `--app=http://127.0.0.1:${port}/`, '--window-size=1600,600'],
-      {
-        stdio: 'ignore', // SILENT-OK: chrome.exe hands the window to the running Chrome and exits
-        windowsHide: true, // only the console; Chrome shows its own window
-      },
-    );
-    c.on('error', (e) => deps.log(`FAIL chrome launch ${String(e)}`));
-    c.unref();
+    // The person's own profile (spec 003 "Window"): a profile of our own got every force-installed
+    // web app and extension, and their installers popped up. Mic and autoplay for this page can be
+    // granted by browser policy, so no prompt and no extra switches.
+    const args = ['--profile-directory=Default', `--app=http://127.0.0.1:${port}/`, '--window-size=1600,600'];
+    const run = (exe: string): void => {
+      const c = spawn(exe, args, {
+        stdio: 'ignore', // SILENT-OK: the browser hands the window to its running copy and exits
+        windowsHide: true, // only the console; the browser shows its own window
+      });
+      c.on('error', (e) => deps.log(`FAIL browser launch ${String(e)}`));
+      c.unref();
+    };
+    // With the local engine any browser will do, so it is the system's default one. The browser's own
+    // recogniser needs Chrome: other browsers have no speech service behind it.
+    let exe = process.env['CHROME_PATH'] ?? '';
+    if (!exe && !asrInstalled()) {
+      try {
+        exe = getChromePath();
+      } catch {
+        deps.log('no Chrome and no local speech engine: run node scripts/install.mjs to be heard in any browser');
+      }
+    }
+    if (exe) run(exe);
+    else await openApp(apps.browser, { arguments: args });
   },
   exit(code: number): void {
     deps.log(`daemon exit pid ${process.pid} code ${code}`);
@@ -433,7 +440,7 @@ function send(): void {
         windowOpening = false;
         clearTimeout(windowTimer);
         const why = e instanceof Error ? e.message : String(e);
-        deps.log(`chrome launch failed ${why}`);
+        deps.log(`browser launch failed ${why}`);
         // A launch that throws never fixes itself: fail the call now, not after the whole budget.
         if (slot) settle(504, `stts could not open its voice window: ${why}`);
       });
@@ -977,7 +984,59 @@ export function startPiper(): void {
 }
 process.on('exit', () => piper?.kill());
 
-app.get('/voice/status', (c) => c.json({ piper: piper !== null }));
+// The local recogniser (spec 014): only where `node scripts/install.mjs` put it. Its thread starts with the first listener and
+// goes a minute after the last one, which gives the model's memory back.
+const ASR = {
+  addon: join(dataDir, 'asr', 'node_modules', 'sherpa-onnx-node'),
+  model: join(modelsDir, 'nemotron-streaming-en'),
+};
+const ASR_IDLE_MS = 60_000;
+let asr: Worker | null = null;
+let asrSend: ((text: string) => void) | null = null;
+let asrIdle: NodeJS.Timeout | undefined;
+const asrInstalled = (): boolean => existsSync(ASR.addon) && existsSync(join(ASR.model, 'encoder.int8.onnx'));
+
+function startAsr(): Worker {
+  const w = new Worker(new URL('./asr.js', import.meta.url), { workerData: ASR });
+  w.on('message', (m: unknown) => asrSend?.(JSON.stringify(m)));
+  w.on('error', (e) => deps.log(`FAIL asr ${String(e)}`));
+  w.on('exit', (code) => {
+    deps.log(`asr exit code ${code}`);
+    if (asr === w) asr = null;
+  });
+  deps.log(`asr start ${ASR.model}`);
+  return w;
+}
+
+app.get('/voice/status', (c) => c.json({ piper: piper !== null, asr: asrInstalled() }));
+
+app.get(
+  '/asr',
+  upgradeWebSocket(() => {
+    let mine: typeof asrSend = null;
+    return {
+      onOpen: (_e, ws) => {
+        if (!asrInstalled()) return ws.close();
+        clearTimeout(asrIdle);
+        asr ??= startAsr();
+        asr.postMessage('open');
+        mine = (text) => ws.send(text);
+        asrSend = mine; // the page attached last is the one being used
+      },
+      onMessage: (e) => {
+        if (asrSend !== mine || !(e.data instanceof ArrayBuffer || ArrayBuffer.isView(e.data))) return;
+        const bytes = new Uint8Array(e.data as ArrayBuffer).slice();
+        asr?.postMessage(new Float32Array(bytes.buffer));
+      },
+      onClose: () => {
+        if (asrSend !== mine) return;
+        asrSend = null;
+        asrIdle = setTimeout(() => void asr?.terminate(), ASR_IDLE_MS);
+        asrIdle.unref();
+      },
+    };
+  }),
+);
 
 app.post('/voice/clip', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { text?: unknown; rate?: unknown } | null; // SILENT-OK: a bad body is refused below

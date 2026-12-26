@@ -34,6 +34,7 @@ import { Slider } from './components/ui/slider.tsx';
 import { Switch } from './components/ui/switch.tsx';
 import { TextShimmer } from './components/ui/text-shimmer.tsx';
 import { Textarea } from './components/ui/textarea.tsx';
+import { LocalRecognition } from './localRecognition.ts';
 import {
   afterSent,
   BARGE_FINAL_WAIT_MS,
@@ -113,11 +114,7 @@ function useSetting(key: string, initial: string): [string, (v: string) => void]
 }
 
 type Recognition = {
-  continuous: boolean;
-  interimResults: boolean;
-  processLocally?: boolean;
   start: (track?: MediaStreamTrack) => void;
-  stop: () => void;
   abort: () => void;
   onstart: (() => void) | null;
   onend: (() => void) | null;
@@ -243,6 +240,8 @@ export function App() {
   // null until /voice/status answers: the first clip of a fresh window waits for it.
   const piperOn = useRef<boolean | null>(null);
   const piperKnown = useRef<Promise<void>>(Promise.resolve());
+  // The daemon has the local recogniser (spec 014); without it the browser's own is used.
+  const localAsr = useRef(false);
   const cutSpeech = (): void => {
     speechGen.current++;
     confirmed.current = false;
@@ -612,15 +611,17 @@ export function App() {
     }
     if (startSeq.current !== myStart) return;
     const stream = aec.current?.stream ?? null;
+    await piperKnown.current;
+    if (startSeq.current !== myStart) return;
     // The e2e suite injects a fake recogniser here.
-    const Rec = (globalThis as { __sttsRecognition?: new () => Recognition }).__sttsRecognition ?? ChromeRecognition;
+    const Rec =
+      (globalThis as { __sttsRecognition?: new () => Recognition }).__sttsRecognition ??
+      (localAsr.current ? LocalRecognition : ChromeRecognition);
     // Chrome runs one session at a time: a recogniser left running restarts on every abort and the two abort each other.
     rec.current?.abort();
     const r = new Rec();
     consumed.current = 0;
     resultsSeen.current = 0;
-    r.continuous = true;
-    r.interimResults = true;
     // A stopped recogniser still fires its end and error late; only the current one may move
     // the machine, or a dead one's end marks the new mic as stopped.
     const mine = (): boolean => rec.current === r;
@@ -1035,10 +1036,11 @@ export function App() {
   useEffect(() => {
     refreshMics();
     piperKnown.current = fetch('/voice/status')
-      .then((r) => r.json() as Promise<{ piper: boolean }>)
+      .then((r) => r.json() as Promise<{ piper: boolean; asr: boolean }>)
       .then((s) => {
         piperOn.current = s.piper;
-        log(`voice ${s.piper ? 'piper' : 'browser (piper not running)'}`);
+        localAsr.current = s.asr;
+        log(`voice ${s.piper ? 'piper' : 'browser (piper not running)'}, ears ${s.asr ? 'local' : 'browser'}`);
       })
       .catch((e: unknown) => {
         piperOn.current = false;

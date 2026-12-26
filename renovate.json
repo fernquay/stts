@@ -11,6 +11,13 @@
       "managerFilePatterns": ["/^install\\.json$/"],
       "matchStrings": ["\"(?<depName>piper-tts)\\[http\\]\": \"(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "install.json npm packages, fetched by scripts/install.mjs",
+      "managerFilePatterns": ["/^install\\.json$/"],
+      "matchStrings": ["\"(?<depName>sherpa-onnx-node)\": \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "npm"
     }
   ]
 }

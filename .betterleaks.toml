@@ -1,0 +1,7 @@
+# Read by the shared secret check. One known non-secret: the public SHA256 of the speech model's vocabulary file, taken for a key because the file is called tokens.txt.
+filter = '''
+matchesAny(attributes.path, [`(^|[\\/])install\.json$`]) && matchesAny(finding.match, [`tokens\.txt": "[0-9a-f]{64}`])
+'''
+
+[extend]
+useDefault = true

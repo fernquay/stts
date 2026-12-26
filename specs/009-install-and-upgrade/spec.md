@@ -23,10 +23,10 @@ flowchart LR
 
 - Install: `/plugin marketplace add fernquay/stts`, then `/plugin install stts@stts-marketplace`.
 - Upgrade: `/plugin update stts@stts-marketplace`. On the next call the client sees a different `X-Stts-Dir` and replaces the old daemon, unless a conversation is open, in which case the old one finishes first (spec 008).
-- Build: `npm run build` runs tsdown and Vite. tsdown bundles `src/mcp.ts` and `src/daemon.ts` into two self-contained files, `dist/mcp.js` and `dist/daemon.js`, with every runtime dependency inlined (only Node builtins stay external, target Node 20), and copies the earcons to `dist/earcon/` and the icons and manifest to `dist/web/`. Vite builds the page into `dist/web/`.
+- Build: `npm run build` runs tsdown and Vite. tsdown bundles `src/mcp.ts`, `src/daemon.ts` and `src/asr.ts` into self-contained files, `dist/mcp.js`, `dist/daemon.js` and `dist/asr.js`, with every runtime dependency inlined (only Node builtins stay external, target Node 20), and copies the earcons to `dist/earcon/` and the icons and manifest to `dist/web/`. Vite builds the page into `dist/web/`.
 - `dist/` is committed to git. `/plugin install` only copies the repository, with no `npm install` and no build, so the committed `dist/` is what runs. `node_modules/` stays ignored. Every change to `src/`, `web/` or `public/` is committed together with the rebuilt `dist/`; the push gate runs `npm run build` and then `git diff --exit-code -- dist`, so a stale `dist/` fails the build.
-- Data stays in `%LOCALAPPDATA%\stts\`: the Chrome profile (mic grant and settings) and `daemon.log`. Back up `profile` before moving or deleting it.
-- Nothing is fetched on first start: speech is Chrome's own (spec 014), so there is no model, Python venv, native addon or download, and the daemon runs the committed `dist/` as it is. A machine that ran the old local engine can delete its leftovers (spec 014, last section); the ops repo `setup-stts.ps1` does it on our machines.
+- Data stays in `%LOCALAPPDATA%\stts\`: `daemon.log`, `config.json` and the installed speech engines (`piper`, `asr`, `models`).
+- Nothing is fetched on first start: the local speech engines come only from `node scripts/install.mjs` (spec 014), and without them speech is Chrome's own. The daemon runs the committed `dist/` as it is.
 - An install that still has the data folder under its upstream name is moved in place to `%LOCALAPPDATA%\stts` by the ops repo `setup-stts.ps1` (profile and settings kept, nothing downloaded again).
 - Dependencies are pinned to exact versions; Renovate keeps them current (`package.json`).
 
@@ -34,17 +34,17 @@ flowchart LR
 
 Every change to stts, by any agent, is checked against these before it is pushed:
 
-1. Works with no setup of ours: the defaults (data folder, Chrome's own speech) must give a working voice window on a clean machine. Nothing in `src/`, `web/` or `scripts/` may need `A:\`, the ops repo, the ops repo, a vault or any account of ours.
+1. Works with no setup of ours: the defaults (data folder, Chrome's own speech) must give a working voice window on a clean machine with Chrome, and the local engines in any Chromium browser after `node scripts/install.mjs`. Nothing in `src/`, `web/` or `scripts/` may need `A:\`, the ops repo, the ops repo, a vault or any account of ours.
 2. House-only behaviour is opt-in through a setting (env, `config.json`) that our setup writes, never a default in code. Our machines' extras live in the ops repo `setup-stts.ps1`.
 3. User-facing text (README, errors, page messages, logs) tells a stranger what to do with stts alone, never "run setup-stts.ps1".
-4. A new part the daemon needs (a package, model or file) is bundled into `dist/` or fetched by the daemon itself in the same commit. No local model is added for listening (the owner 2026-11-25); the one local model is the Piper voice, installed only when the user runs `node scripts/install.mjs` (the owner 2026-11-26, spec 014).
+4. A new part the daemon needs (a package, model or file) is bundled into `dist/` or fetched by the daemon itself in the same commit. The local models, the Piper voice and the recogniser's, are installed only when the user runs `node scripts/install.mjs` (spec 014).
 5. No secret, personal path, account name or private host in the repository; comments and specs that name our setup say it is ours.
 6. Data a user already has (profile, settings, `config.json`) survives an upgrade; a moved folder is migrated in place.
-7. Before the push: the pre-push checks, and a start of the built `node dist/daemon.js` with `STTS_DATA_DIR` pointed at an empty temp folder that logs `daemon start` and nothing else (nothing assumed present).
+7. Before the push: the pre-push checks, and a start of the built `node dist/daemon.js` with `LOCALAPPDATA` pointed at an empty temp folder that logs `daemon start` and nothing else (nothing assumed present).
 
 ## What it reads and writes
 
-Reads `config.json` and env `STTS_DATA_DIR`, `STTS_PORT`. Writes the plugin folder and the data folder above. Downloads nothing.
+Reads `config.json` and env `STTS_PORT`. Writes the plugin folder and the data folder above. Downloads nothing.
 
 ## How to run, check and hand over
 

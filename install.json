@@ -1,5 +1,5 @@
 {
-  "$comment": "Pinned parts that scripts/install.mjs fetches (stts spec 009, 014). Renovate bumps the package version (renovate.json); a voice change updates its source, files and SHA256 together.",
+  "$comment": "Pinned parts that scripts/install.mjs fetches (stts spec 009, 014). Renovate bumps the package versions (renovate.json); a voice or ears (speech recognition) change updates its source, files and SHA256 together.",
   "python": {
     "piper-tts[http]": "1.9.0"
   },
@@ -10,6 +10,20 @@
     "files": {
       "en_GB-jenny_dioco-medium.onnx": "469c630d209e139dd392a66bf4abde4ab86390a0269c1e47b4e5d7ce81526b01",
       "en_GB-jenny_dioco-medium.onnx.json": "a9a7a93a317c9a3cb6563e37eb057df9ef09c06188a8a4341b0fcb58cba54dd4"
+    }
+  },
+  "node": {
+    "sherpa-onnx-node": "2.0.4"
+  },
+  "ears": {
+    "dir": "nemotron-streaming-en",
+    "name": "nemotron-speech-streaming-en-0.6b, 560 ms, int8",
+    "source": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25/resolve/52056fdc070914a48dcd68b31b44d6a6f5b85902",
+    "files": {
+      "encoder.int8.onnx": "7d932213491ad355c6e5576705dc3494731a52af87d7a1b954559340147909d8",
+      "decoder.int8.onnx": "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98",
+      "joiner.int8.onnx": "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23",
+      "tokens.txt": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff"
     }
   }
 }

@@ -14,7 +14,6 @@ type Native = {
   onaudiostart: (() => void) | null;
   onresult: ((e: { resultIndex: number; results: ArrayLike<Result> }) => void) | null;
   start(track?: MediaStreamTrack): void;
-  stop(): void;
   abort(): void;
 };
 type Ctor = new () => Native;
@@ -33,8 +32,6 @@ const MAX_WAIT_MS = 5000;
 const plain = (text: string, isFinal: boolean): Result => Object.assign([{ transcript: text }], { isFinal });
 
 export class ChromeRecognition {
-  continuous = true;
-  interimResults = true;
   onnote: ((text: string) => void) | null = null;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
@@ -58,11 +55,6 @@ export class ChromeRecognition {
     this.track = track;
     this.running = true;
     this.open();
-  }
-
-  stop(): void {
-    this.running = false;
-    this.native?.stop();
   }
 
   abort(): void {

@@ -1,8 +1,9 @@
-// Floor tests only: mute (the mic feeds Google's recogniser), loopback only, nothing private in a public repo.
+// Floor tests only: mute (the mic feeds a recogniser), loopback only, nothing private in a public repo.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
+import { LocalRecognition } from '../web/localRecognition';
 import { pageMachine } from '../web/machine';
 
 function start(talking: () => boolean = () => false) {
@@ -80,6 +81,49 @@ describe('mute', () => {
     expect(actor.getSnapshot().matches({ mic: 'paused' })).toBe(true);
     expect(startMic).not.toHaveBeenCalled();
   });
+});
+
+it('mute: the local recogniser sends no audio after abort', async () => {
+  const sent: unknown[] = [];
+  let mic: (e: { data: Float32Array }) => void = () => {};
+  class Sock {
+    static OPEN = 1;
+    readyState = 1;
+    send = (d: unknown) => sent.push(d);
+    close = () => {};
+  }
+  vi.stubGlobal('location', { protocol: 'http:', host: '127.0.0.1' });
+  vi.stubGlobal('WebSocket', Sock);
+  vi.stubGlobal('MediaStream', class {});
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      audioWorklet = { addModule: async () => {} };
+      createMediaStreamSource = () => ({ connect: () => {} });
+      close = async () => {};
+    },
+  );
+  vi.stubGlobal(
+    'AudioWorkletNode',
+    class {
+      port = {
+        set onmessage(f: typeof mic) {
+          mic = f;
+        },
+      };
+    },
+  );
+  const r = new LocalRecognition();
+  r.start({} as MediaStreamTrack);
+  await vi.waitFor(() => {
+    mic({ data: new Float32Array(1) });
+    expect(sent.length).toBeGreaterThan(0);
+  });
+  const before = sent.length;
+  r.abort();
+  mic({ data: new Float32Array(1) });
+  expect(sent.length).toBe(before);
+  vi.unstubAllGlobals();
 });
 
 const files = (dir: string): string[] =>

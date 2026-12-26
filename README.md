@@ -1,6 +1,6 @@
 # stts
 
-stts is a voice window for coding agents: an MCP server (`stts-mcp`, tools `stt` and `tts`) talks to a small local daemon on `127.0.0.1:15986`, which drives a Chrome app window that listens with Chrome's built-in speech recognition and speaks with a local Piper voice when it is installed (`node scripts/install.mjs`), else with the browser's voice (`speechSynthesis`). Nothing is downloaded unless you run that script. It ships as the Claude Code plugin `stts` from the `stts-marketplace` and also runs over stdio behind an MCP gateway. Data lives in `%LOCALAPPDATA%\stts\`. MIT licence, see `LICENSE`.
+stts is a voice window for coding agents: an MCP server (`stts-mcp`, tools `stt` and `tts`) talks to a small local daemon on `127.0.0.1:15986`, which opens an app window in your default browser. With the local speech parts installed (`node scripts/install.mjs`) it listens and speaks on your own PC; without them it uses Chrome's built-in speech recognition and the browser's voice. Nothing is downloaded unless you run that script. It ships as the Claude Code plugin `stts` from the `stts-marketplace` and also runs over stdio behind an MCP gateway. Data lives in `%LOCALAPPDATA%\stts\`. MIT licence, see `LICENSE`.
 
 ## Install
 
@@ -8,7 +8,10 @@ stts is a voice window for coding agents: an MCP server (`stts-mcp`, tools `stt`
 2. `/plugin install stts@stts-marketplace`
 3. Run `/stts` to start a voice conversation.
 
-Needs Node 20+ and Chrome. Speech recognition is Chrome's own (it uses Google's service, so it needs a network); the voice is Piper after `node scripts/install.mjs` (a Python venv and one pinned voice under `%LOCALAPPDATA%\stts`), otherwise the best English voice the browser offers, changeable in settings.
+Needs Node 20+ and a Chromium browser (Chrome, Brave, Edge). Two ways to be heard:
+
+- **On your own PC, any of those browsers:** run `node scripts/install.mjs` once. It puts Piper (the voice, Python 3 needed) and sherpa-onnx with one English model (hearing, about 660 MB) under `%LOCALAPPDATA%\stts`. Hearing uses about one processor core while the window is open, no graphics card, and sends no audio out.
+- **Nothing installed:** only Chrome works, because its speech recognition uses Google's service, which other browsers do not have. The voice is then the best English one the browser offers, changeable in settings.
 
 No `npm install` or build happens on install: the bundled `dist/` (self-contained `dist/mcp.js` and `dist/daemon.js`, plus the page) is committed to the repository. After changing `src/`, `web/` or `public/`, run `npm run build` and commit `dist/` with the change; the push check fails on a stale `dist/`.
 
@@ -24,7 +27,8 @@ For development: `npm ci`, then `npm run build`.
 
 Each choice, the option rejected and why. A new one is added here in the change that makes it.
 
-- Listening uses Chrome's built-in `SpeechRecognition`. Rejected: a local recogniser (sherpa-onnx voice detection, then Parakeet through onnx-asr), removed because no local speech model is wanted for listening; the page restarts Chrome's sessions itself so no words are lost (spec 014).
+- Listening uses sherpa-onnx with NVIDIA's streaming Nemotron 0.6B when installed, Chrome's `SpeechRecognition` otherwise. Rejected: Chrome only, because the window has to work in the system's default browser and only Chrome has Google's service behind it; Brave's on-device recognition, because its words came 14 to 28 s late on a laptop processor (2026-12-26) (spec 014).
+- The window opens in the default browser, found by the `open` package. Rejected: a fixed browser path (spec 003).
 - Speaking uses local Piper when installed, the browser voice otherwise. Rejected: the Microsoft Online voice as the default (network lag before each clip). Piper starts with the daemon, so the first clip is warm (spec 014).
 - One daemon holds one request at a time with a 240 s budget. Rejected: a window per call and long blocking calls, which MCP gateways drop near 300 s (spec 003).
 - `dist/` is committed and the commit is the version. Rejected: building on install, which fails for a user without the build tools; the push check fails a stale `dist/` (spec 009).
